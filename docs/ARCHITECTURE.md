@@ -13,7 +13,7 @@ evaluación con una red NNUE. Las técnicas están descritas públicamente, sobr
 | `src/core` | Tipos, bitboards, tablas de ataque (PEXT o magics), claves Zobrist |
 | `src/board` | Posición inmutable, FEN, generación de jugadas, SEE, perft |
 | `src/eval` | Evaluación clásica, usada como respaldo y para arrancar el entrenamiento |
-| `src/nnue` | Red neuronal: inferencia AVX2, acumuladores, formato de datos |
+| `src/nnue` | Red neuronal: inferencia AVX2/NEON, acumuladores, formato de datos |
 | `src/train` | Entrenador de la red en CPU, usado hasta gen4 |
 | `src/search` | Búsqueda, hilos, tabla de transposición, historiales, tiempo |
 | `src/uci` | Protocolo UCI y benchmark |
@@ -401,6 +401,8 @@ Predicen algo mejor y juegan igual. La huella `bench` no cambia, porque la búsq
 | Compilación con AddressSanitizer | No hay accesos inválidos a memoria |
 | Compilación con `AYANO_VERIFY_NNUE` | La red no se desincroniza durante una búsqueda real |
 | Compilación portable | El camino sin AVX2 ni PEXT también es correcto |
+| Android ARM64 NEON | El acumulador y las cabezas NNUE usan NEON sin exigir DotProd |
+| Android ARM64 DotProd | La primera capa int8 de la cabeza profunda usa SDOT; sus entradas están limitadas a 0..127 |
 | `bench` | Huella que detecta cambios involuntarios en la búsqueda |
 | `bench` en cada variante | Release, portable, AVX2 sin PEXT y PGO recorren los mismos nodos |
 | Compilación con g++ en Linux | Sus tres variantes pasan los tests y recorren los mismos nodos que con MSVC |
