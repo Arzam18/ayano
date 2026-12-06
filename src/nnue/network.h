@@ -34,7 +34,7 @@ inline constexpr int kDefaultEvalScale = 200;
 inline constexpr int kMaxEvalScale = 2000;
 
 // Cabeza profunda. La neurona i se multiplica por la i + kPairs, ambas recortadas a [0, QA],
-// y el producto se lleva a [0, 127] para que maddubs sume dos productos u8 x i8 sin saturar.
+// y el producto se lleva a [0, 127], por lo que tambien cabe como int8 positivo para SDOT.
 inline constexpr int kPairs = kHidden / 2;
 inline constexpr int kDeepInputs = 2 * kPairs;  // las parejas de las dos perspectivas
 inline constexpr int kDeepL1 = 16;
@@ -42,7 +42,7 @@ inline constexpr int kDeepL2 = 32;
 inline constexpr int kPairShift = 9;
 inline constexpr int kPairMax = (kQuantActivation * kQuantActivation) >> kPairShift;
 inline constexpr int kDeepWeightScale = 64;  // escala de los pesos int8 de la primera capa
-static_assert(kPairMax <= 127, "maddubs suma dos productos u8 x i8 en 16 bits con signo");
+static_assert(kPairMax <= 127, "pairwise activations must fit positive signed int8 for SDOT");
 static_assert(kPairs % 32 == 0, "AVX2 procesa las parejas de 32 en 32");
 
 enum class Head : std::uint8_t { Linear, Deep };
