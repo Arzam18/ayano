@@ -8,7 +8,7 @@
 - The experimental deep head uses signed `int8_t` weights in its first layer.
 - Pairwise input activations are `(a*b) >> 9`, where `a,b` are clamped to 0..255.
 - The maximum is `(255*255)>>9 = 127`; therefore the activation is representable as positive signed int8 and can be passed to `SDOT` without a zero-point correction.
-- The uploaded source ZIP does not include `nets/default.nnue`. The GitHub Actions log for run #1 shows that the checked-out repository did have the file at build time, because CMake entered the NNUE embedding custom command. The workflow detects the actual checkout state and names the artifacts accordingly.
+- The uploaded source ZIP does not include `nets/default.nnue`. The Actions log for run #1 shows that the checked-out repository did have the file at build time, because CMake entered the NNUE embedding step. Run #2 also shows the custom command completed. The workflow detects the actual checkout state and names the artifacts accordingly.
 
 ## Implemented paths
 
@@ -17,42 +17,61 @@
 - The x86 AVX2 implementation and portable scalar implementation remain present.
 - DotProd builds check Linux `AT_HWCAP` bit 20 (`HWCAP_ASIMDDP`) at startup before allowing the engine to run.
 
-## Fix for GitHub Actions run #1
+## Fix for GitHub Actions run #1: host-native NNUE embedding helper
 
-The reported failure occurred during CMake's `Integrando la red NNUE` custom command, before the Ayano engine objects were compiled:
+The first Android workflow run failed during CMake's `Integrando la red NNUE` custom command:
 
 ```text
-[1/42] Building CXX object CMakeFiles/embed_net.dir/tools/embed_net.cpp.o
-[2/42] Linking CXX executable embed_net
-[3/42] Integrando la red NNUE
 /bin/sh: 1: embed_net: not found
 ```
 
 There were two problems with the original cross-build design:
 
-1. The custom command invoked the helper by the bare name `embed_net`, which is not on the runner's `PATH`.
+1. The custom command invoked the helper by the bare name `embed_net`, which was not on the runner's `PATH`.
 2. More importantly, `add_executable(embed_net ...)` inside an Android CMake cross-build would produce an AArch64 executable. The x86_64 runner cannot execute that helper.
 
-The correction is two-part:
+The correction:
 
 - Native CMake builds invoke their helper using `$<TARGET_FILE:embed_net>` and `VERBATIM`.
-- Android cross-builds require `AYANO_EMBED_NET_TOOL` to point to a host-native executable. The workflow compiles `tools/embed_net.cpp` with the runner's `c++` before configuring the Android variants, then passes that executable to both CMake configurations.
+- Android cross-builds require `AYANO_EMBED_NET_TOOL` to point to a host-native executable.
+- The workflow compiles `tools/embed_net.cpp` with the runner's `c++` before configuring the Android variants, then passes that executable to both CMake configurations.
 
-This keeps NNUE embedding enabled when `nets/default.nnue` is present and does not remove, replace, or alter the network file.
+The next Actions run confirmed this part works: the log advanced through the `Integrando la red NNUE` step and began compiling Android engine objects.
 
-## Local verification performed for this fix
+## Fix for GitHub Actions run #2: x86-only prefetch intrinsic
 
-- Portable host Release build completed previously.
-- Portable host unit tests passed: 1/1 test target.
-- Rebuilt the host NNUE embedding helper with the host C++ compiler.
-- Tested CMake's native helper path with a disposable four-byte fixture file; the helper generated `embedded_net.cpp` and the generated object compiled. The fixture was removed afterward and is not a chess network.
-- Configured a cross-compiling CMake test with a host-native helper path. The generated Ninja command invoked the absolute host helper path and did not define a cross-built `embed_net` target.
-- Ran the generated custom command and compiled the generated embedding object successfully in that cross-compiling configuration.
-- Existing SIMD verification from the initial port: isolated AArch64 Clang compilation for baseline NEON and DotProd; baseline contains NEON widening multiply and no `SDOT`; DotProd contains real `SDOT`; 500 randomized scalar-vs-vector accumulation mapping cases matched.
+The second run failed while compiling `src/search/tt.cpp` for AArch64:
+
+```text
+xmmintrin.h: error: This header is only meant to be used on x86 and x64 architecture
+```
+
+The original file included `<xmmintrin.h>` unconditionally for every non-MSVC compiler and called `_mm_prefetch()`. That is an x86 SSE intrinsic and cannot be included by Android AArch64 Clang.
+
+The correction in `src/search/tt.cpp`:
+
+- Keeps `<intrin.h>` and `_mm_prefetch()` for MSVC x86/x64.
+- Removes the unconditional `<xmmintrin.h>` include.
+- Uses `__builtin_prefetch(address, 0, 3)` for GCC/Clang. Clang's AArch64 backend emits `PRFM PLDL1KEEP` for this builtin.
+- Retains a no-op fallback for other compiler/architecture combinations without a supported prefetch intrinsic.
+
+The transposition-table lookup, key/data packing, replacement policy, memory ordering, and search behavior are unchanged. Only the prefetch intrinsic selection differs by compiler/architecture.
+
+## Local verification for run #2 fix
+
+- Portable host Release build: passed.
+- Portable host unit executable: 117 tests, 0 failures.
+- Existing x86 AVX2 host Release build: passed.
+- Existing x86 AVX2 host unit executable: 117 tests, 0 failures.
+- Isolated Clang AArch64 code-generation probe for `__builtin_prefetch`: emitted `prfm pldl1keep, [x0]`.
+- Source check confirms `src/search/tt.cpp` no longer includes `<xmmintrin.h>`.
+- Workflow path and contents are unchanged from the host-helper fix; all CMake configurations pass the absolute host-native `AYANO_EMBED_NET_TOOL` path.
+- The supplied run #2 log confirms NNUE embedding completed and Android compilation reached `src/search/tt.cpp` before this failure.
 
 ## Not yet verified
 
-- The full modified Ayano source has not yet completed an Android NDK r27c cross-build after this CMake fix.
+- The complete Android NDK r27c NEON build has not yet succeeded after the prefetch fix.
+- The DotProd Android build has not yet reached compilation in the supplied run #2 log.
 - Android ELF format, Bionic dependencies, 16 KiB segment alignment, and final executable instruction checks remain pending until GitHub Actions succeeds.
 - No DroidFish runtime test has been performed.
 
@@ -60,7 +79,7 @@ This keeps NNUE embedding enabled when `nets/default.nnue` is present and does n
 
 Path: `.github/workflows/android.yml`
 
-Manual trigger builds:
+Manual trigger builds separate:
 
 - `ayano-0.11.0-android-arm64-neon-...`
 - `ayano-0.11.0-android-arm64-dotprod-...`

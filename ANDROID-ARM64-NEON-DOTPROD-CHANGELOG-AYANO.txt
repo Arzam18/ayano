@@ -37,3 +37,11 @@ Important source/network observation
      detects the network from the actual checkout and labels the artifacts accordingly.
    - If no compatible default network is present at build time, the engine uses classical
      evaluation unless a network is loaded separately through EvalFile.
+
+7. src/search/tt.cpp (fix for Android ARM64 build #2)
+   - Removed the unconditional x86-only <xmmintrin.h> include from the non-MSVC path.
+   - Kept the native _mm_prefetch path for MSVC x86/x64.
+   - Uses __builtin_prefetch on GCC/Clang, which maps to the appropriate target instruction
+     (including PRFM on AArch64).
+   - Preserves the transposition-table prefetch address, read intent, and high locality hint;
+     no hash-table, replacement, search, or evaluation behavior was changed.
