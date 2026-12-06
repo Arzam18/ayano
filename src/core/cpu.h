@@ -6,6 +6,10 @@
 #include <intrin.h>
 #endif
 
+#if defined(__linux__) && defined(__aarch64__) && defined(__ARM_FEATURE_DOTPROD)
+#include <sys/auxv.h>
+#endif
+
 namespace ayano {
 
 inline bool cpu_supports_this_build() {
@@ -28,6 +32,12 @@ inline bool cpu_supports_this_build() {
 #if defined(AYANO_USE_PEXT)
   if (!__builtin_cpu_supports("bmi2")) return false;
 #endif
+#endif
+
+#if defined(__linux__) && defined(__aarch64__) && defined(__ARM_FEATURE_DOTPROD)
+  // Linux AArch64 HWCAP_ASIMDDP is bit 20. Do not execute SDOT on older ARMv8 CPUs.
+  constexpr unsigned long kHwcAsimddp = 1UL << 20;
+  if ((getauxval(AT_HWCAP) & kHwcAsimddp) == 0) return false;
 #endif
   return true;
 }
