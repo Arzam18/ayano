@@ -57,6 +57,16 @@ jobs:
           echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
           echo "ANDROID_TOOLCHAIN=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_ENV"
 
+      - name: Build host-native NNUE embedding helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/host-tools
+          c++ -std=c++20 -O2 -Wall -Wextra -Wpedantic \
+            tools/embed_net.cpp -o build/host-tools/embed_net
+          test -x build/host-tools/embed_net
+          file build/host-tools/embed_net
+
       - name: Detect embedded network and version
         id: source-info
         shell: bash
@@ -87,7 +97,8 @@ jobs:
             -DCMAKE_CXX_FLAGS="-march=armv8-a+simd -ffp-contract=off" \
             -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
             -DAYANO_NATIVE=OFF \
-            -DAYANO_PEXT=OFF
+            -DAYANO_PEXT=OFF \
+            -DAYANO_EMBED_NET_TOOL="${GITHUB_WORKSPACE}/build/host-tools/embed_net"
           cmake --build "$BUILD_DIR" --target ayano ayano_tests --parallel 2
           mkdir -p artifacts
           BIN="${BUILD_DIR}/ayano"
@@ -125,7 +136,8 @@ jobs:
             -DCMAKE_CXX_FLAGS="-march=armv8.2-a+dotprod -ffp-contract=off" \
             -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
             -DAYANO_NATIVE=OFF \
-            -DAYANO_PEXT=OFF
+            -DAYANO_PEXT=OFF \
+            -DAYANO_EMBED_NET_TOOL="${GITHUB_WORKSPACE}/build/host-tools/embed_net"
           cmake --build "$BUILD_DIR" --target ayano ayano_tests --parallel 2
           mkdir -p artifacts
           BIN="${BUILD_DIR}/ayano"
