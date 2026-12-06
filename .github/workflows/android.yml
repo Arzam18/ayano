@@ -1,0 +1,172 @@
+name: Android ARM64 NEON and DotProd
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ayano-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    name: Host correctness tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Configure portable host build
+        run: >-
+          cmake -S . -B build/host-check -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DAYANO_NATIVE=OFF
+          -DAYANO_PEXT=OFF
+
+      - name: Build host engine and tests
+        run: cmake --build build/host-check --target ayano ayano_tests --parallel 2
+
+      - name: Run unit tests
+        run: ctest --test-dir build/host-check --output-on-failure
+
+  android-arm64:
+    name: Android ARM64 builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    needs: host-tests
+    env:
+      ANDROID_NDK_VERSION: 27.2.12479018
+      ANDROID_API: 24
+      ANDROID_ABI: arm64-v8a
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android NDK r27c
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install "ndk;${ANDROID_NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_TOOLCHAIN=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_ENV"
+
+      - name: Detect embedded network and version
+        id: source-info
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -nE 's/^project\(ayano VERSION ([0-9.]+).*/\1/p' CMakeLists.txt | head -n 1)"
+          test -n "$VERSION"
+          if [[ -f nets/default.nnue ]]; then
+            NET_STATE="embedded-net"
+          else
+            NET_STATE="no-embedded-net"
+            echo "::warning::nets/default.nnue is absent. The binaries will use classical evaluation until a compatible EvalFile is supplied."
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "net_state=${NET_STATE}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Android ARM64 NEON
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_DIR="build/android-arm64-neon"
+          cmake -S . -B "$BUILD_DIR" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="${ANDROID_ABI}" \
+            -DANDROID_PLATFORM="android-${ANDROID_API}" \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_FLAGS="-march=armv8-a+simd -ffp-contract=off" \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
+            -DAYANO_NATIVE=OFF \
+            -DAYANO_PEXT=OFF
+          cmake --build "$BUILD_DIR" --target ayano ayano_tests --parallel 2
+          mkdir -p artifacts
+          BIN="${BUILD_DIR}/ayano"
+          OUT="artifacts/ayano-${{ steps.source-info.outputs.version }}-android-arm64-neon-${{ steps.source-info.outputs.net_state }}"
+          cp "$BIN" "$OUT"
+          "${ANDROID_TOOLCHAIN}/llvm-readelf" -h "$OUT" > /tmp/neon-elf-header.txt
+          grep -q 'AArch64' /tmp/neon-elf-header.txt
+          grep -q 'DYN' /tmp/neon-elf-header.txt
+          "${ANDROID_TOOLCHAIN}/llvm-readelf" -lW "$OUT" > /tmp/neon-program-headers.txt
+          grep -q '/system/bin/linker64' /tmp/neon-program-headers.txt
+          awk '$1 == "LOAD" { n++; if ($NF != "0x4000") bad=1 } END { if (n == 0 || bad) exit 1 }' /tmp/neon-program-headers.txt
+          "${ANDROID_TOOLCHAIN}/llvm-readelf" -dW "$OUT" > /tmp/neon-dynamic.txt
+          if grep -qi 'libc++_shared' /tmp/neon-dynamic.txt; then
+            echo 'Unexpected libc++_shared dependency' >&2
+            exit 1
+          fi
+          "${ANDROID_TOOLCHAIN}/llvm-objdump" -d "$OUT" > /tmp/neon-disassembly.txt
+          grep -Eiq '\b(smull|umull)\b' /tmp/neon-disassembly.txt
+          if grep -Eiq '\bsdot\b' /tmp/neon-disassembly.txt; then
+            echo 'Baseline NEON artifact unexpectedly contains SDOT' >&2
+            exit 1
+          fi
+
+      - name: Build Android ARM64 DotProd
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_DIR="build/android-arm64-dotprod"
+          cmake -S . -B "$BUILD_DIR" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="${ANDROID_ABI}" \
+            -DANDROID_PLATFORM="android-${ANDROID_API}" \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_FLAGS="-march=armv8.2-a+dotprod -ffp-contract=off" \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
+            -DAYANO_NATIVE=OFF \
+            -DAYANO_PEXT=OFF
+          cmake --build "$BUILD_DIR" --target ayano ayano_tests --parallel 2
+          mkdir -p artifacts
+          BIN="${BUILD_DIR}/ayano"
+          OUT="artifacts/ayano-${{ steps.source-info.outputs.version }}-android-arm64-dotprod-${{ steps.source-info.outputs.net_state }}"
+          cp "$BIN" "$OUT"
+          "${ANDROID_TOOLCHAIN}/llvm-readelf" -h "$OUT" > /tmp/dotprod-elf-header.txt
+          grep -q 'AArch64' /tmp/dotprod-elf-header.txt
+          grep -q 'DYN' /tmp/dotprod-elf-header.txt
+          "${ANDROID_TOOLCHAIN}/llvm-readelf" -lW "$OUT" > /tmp/dotprod-program-headers.txt
+          grep -q '/system/bin/linker64' /tmp/dotprod-program-headers.txt
+          awk '$1 == "LOAD" { n++; if ($NF != "0x4000") bad=1 } END { if (n == 0 || bad) exit 1 }' /tmp/dotprod-program-headers.txt
+          "${ANDROID_TOOLCHAIN}/llvm-readelf" -dW "$OUT" > /tmp/dotprod-dynamic.txt
+          if grep -qi 'libc++_shared' /tmp/dotprod-dynamic.txt; then
+            echo 'Unexpected libc++_shared dependency' >&2
+            exit 1
+          fi
+          "${ANDROID_TOOLCHAIN}/llvm-objdump" -d "$OUT" > /tmp/dotprod-disassembly.txt
+          grep -Eiq '\bsdot\b' /tmp/dotprod-disassembly.txt || {
+            echo 'DotProd artifact contains no SDOT instruction' >&2
+            exit 1
+          }
+
+      - name: Add build information and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "Ayano version: ${{ steps.source-info.outputs.version }}"
+            echo "Android NDK: ${ANDROID_NDK_VERSION}"
+            echo "Android API: ${ANDROID_API}"
+            echo "ABI: ${ANDROID_ABI}"
+            echo "Embedded network: ${{ steps.source-info.outputs.net_state }}"
+            echo "Baseline: ARMv8-A NEON (no DotProd)"
+            echo "Optimized: ARMv8.2-A DotProd (SDOT)"
+          } > artifacts/BUILD-INFO.txt
+          sha256sum artifacts/ayano-* | tee artifacts/SHA256SUMS
+
+      - name: Upload Android engine binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ayano-Android-ARM64-NEON-and-DotProd
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 90
