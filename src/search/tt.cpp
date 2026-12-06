@@ -5,8 +5,6 @@
 
 #if defined(_MSC_VER)
 #include <intrin.h>
-#else
-#include <xmmintrin.h>
 #endif
 
 namespace ayano {
@@ -84,7 +82,15 @@ TranspositionTable::Bucket& TranspositionTable::bucket_for(Key key) const {
 }
 
 void TranspositionTable::prefetch(Key key) const {
-  _mm_prefetch(reinterpret_cast<const char*>(&bucket_for(key)), _MM_HINT_T0);
+  const void* address = static_cast<const void*>(&bucket_for(key));
+#if defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))
+  _mm_prefetch(static_cast<const char*>(address), _MM_HINT_T0);
+#elif defined(__GNUC__) || defined(__clang__)
+  // GCC/Clang lower this to the target architecture's prefetch instruction (e.g. PRFM on AArch64).
+  __builtin_prefetch(address, 0, 3);
+#else
+  (void)address;
+#endif
 }
 
 bool TranspositionTable::probe(Key key, TTData& out) const {
