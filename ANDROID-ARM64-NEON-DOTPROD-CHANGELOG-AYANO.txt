@@ -18,14 +18,22 @@ Ayano Android ARM64 NEON + DotProd changes
 4. src/main.cpp
    - Generalized the unsupported-CPU startup message for architecture-specific builds.
 
-5. README.md
-   - Documented Android ARM64 NEON and DotProd variants and the missing default network in this archive.
+5. CMakeLists.txt
+   - Added AYANO_EMBED_NET_TOOL for a host-native NNUE embedding executable during cross-compilation.
+   - Native builds now invoke the helper through $<TARGET_FILE:embed_net>, not a PATH lookup.
+   - Android cross-builds no longer create an AArch64 helper that would need to execute on the x86_64 runner.
 
 6. .github/workflows/android.yml
-   - Added a manual Android NDK r27c/API 24 workflow for separate NEON and DotProd artifacts.
-   - Includes host unit tests, cross-compilation of engine and test targets, ELF/16 KiB alignment checks,
-     static libc++ dependency checks, and NEON/SDOT disassembly checks.
+   - Builds tools/embed_net.cpp once with the runner's host C++ compiler.
+   - Passes that host executable to both Android CMake builds.
+   - Retains manual NDK r27c/API 24 builds for separate NEON and DotProd artifacts.
+   - Includes host unit tests, Android cross-compilation, ELF/16 KiB alignment checks, static libc++
+     dependency checks, and NEON/SDOT disassembly checks.
 
-Important source observation
-   - This Ayano source archive has no nets/default.nnue file. Unless supplied before the workflow runs,
-     both binaries are classical-evaluation builds; a compatible NNUE can still be loaded with EvalFile.
+Important source/network observation
+   - The uploaded source archive contains nets/README.md but not nets/default.nnue.
+   - The failed GitHub Actions log nevertheless shows that the checked-out repository had
+     nets/default.nnue at build time, because CMake entered the NNUE embedding step. The workflow
+     detects the network from the actual checkout and labels the artifacts accordingly.
+   - If no compatible default network is present at build time, the engine uses classical
+     evaluation unless a network is loaded separately through EvalFile.

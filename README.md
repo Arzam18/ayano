@@ -159,9 +159,12 @@ sesgo. La cabeza lineal habitual usa pesos `int16_t` y también dispone de kerne
 DotProd comprueba `HWCAP_ASIMDDP` al arrancar en Linux/Android para evitar ejecutar `SDOT` en una
 CPU que no lo admita.
 
-El archivo de código fuente no contiene `nets/default.nnue`: sin ese archivo, CMake compila el motor
-sin red integrada y Ayano informa que usa la evaluación clásica. Para usar NNUE hay que suministrar
-una red compatible con `EvalFile` o incluir `nets/default.nnue` antes de compilar.
+El ZIP de código fuente entregado no contiene `nets/default.nnue`; sin ese archivo, CMake compila el
+motor sin red integrada y Ayano informa que usa la evaluación clásica. El workflow detecta si la red
+está presente en el checkout real y ajusta el nombre del artefacto. Si está presente, `tools/embed_net.cpp`
+se compila con el compilador nativo del runner: el ejecutable host genera el archivo C++ de la red antes
+de compilar el motor Android, porque un ejecutable AArch64 no se puede ejecutar en el runner x86_64.
+Para usar NNUE sin incrustarla, se puede suministrar una red compatible mediante `EvalFile`.
 
 ## Jugar contra él
 

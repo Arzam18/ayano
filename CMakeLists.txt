@@ -65,15 +65,37 @@ target_link_libraries(ayano_lib PUBLIC ayano_flags Threads::Threads)
 # --- Red NNUE integrada en el ejecutable. Con otro tamano de capa no encajaria, asi que
 # esa compilacion no integra ninguna y la red se carga con EvalFile.
 set(AYANO_NET ${CMAKE_CURRENT_SOURCE_DIR}/nets/default.nnue)
+set(AYANO_EMBED_NET_TOOL "" CACHE FILEPATH
+    "Host-native executable used to convert the NNUE network into C++ during cross-compilation")
+
 if(EXISTS ${AYANO_NET} AND AYANO_HIDDEN EQUAL 1024)
-  add_executable(embed_net tools/embed_net.cpp)
   set(AYANO_NET_CPP ${CMAKE_CURRENT_BINARY_DIR}/embedded_net.cpp)
+
+  if(CMAKE_CROSSCOMPILING)
+    # A normal add_executable() here would create an Android/AArch64 helper that cannot
+    # execute on the x86_64 GitHub runner. Cross builds must provide a host-native helper.
+    if(NOT AYANO_EMBED_NET_TOOL)
+      message(FATAL_ERROR
+        "Cross-compiling with nets/default.nnue requires -DAYANO_EMBED_NET_TOOL=<host executable>")
+    endif()
+    if(NOT EXISTS "${AYANO_EMBED_NET_TOOL}")
+      message(FATAL_ERROR "AYANO_EMBED_NET_TOOL does not exist: ${AYANO_EMBED_NET_TOOL}")
+    endif()
+    set(AYANO_EMBED_NET_COMMAND "${AYANO_EMBED_NET_TOOL}")
+    set(AYANO_EMBED_NET_DEPENDS "${AYANO_EMBED_NET_TOOL}")
+  else()
+    add_executable(embed_net tools/embed_net.cpp)
+    set(AYANO_EMBED_NET_COMMAND "$<TARGET_FILE:embed_net>")
+    set(AYANO_EMBED_NET_DEPENDS embed_net)
+  endif()
+
   add_custom_command(
-    OUTPUT ${AYANO_NET_CPP}
-    COMMAND embed_net ${AYANO_NET} ${AYANO_NET_CPP}
-    DEPENDS embed_net ${AYANO_NET}
-    COMMENT "Integrando la red NNUE")
-  target_sources(ayano_lib PRIVATE ${AYANO_NET_CPP})
+    OUTPUT "${AYANO_NET_CPP}"
+    COMMAND "${AYANO_EMBED_NET_COMMAND}" "${AYANO_NET}" "${AYANO_NET_CPP}"
+    DEPENDS ${AYANO_EMBED_NET_DEPENDS} "${AYANO_NET}"
+    COMMENT "Integrando la red NNUE"
+    VERBATIM)
+  target_sources(ayano_lib PRIVATE "${AYANO_NET_CPP}")
   target_compile_definitions(ayano_lib PRIVATE AYANO_HAS_EMBEDDED_NET)
 else()
   message(WARNING "Sin red integrada: el motor usara la evaluacion clasica salvo que se "
