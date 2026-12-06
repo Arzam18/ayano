@@ -10,7 +10,7 @@
 
 int main(int argc, char** argv) {
   if (!ayano::cpu_supports_this_build()) {
-    std::cout << "info string error: esta CPU no tiene AVX2 o BMI2; usa la variante portable"
+    std::cout << "info string error: esta CPU no admite las instrucciones de esta variante del motor"
               << std::endl;
     return 1;
   }
