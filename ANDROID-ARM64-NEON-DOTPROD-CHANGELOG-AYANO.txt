@@ -1,0 +1,31 @@
+Ayano Android ARM64 NEON + DotProd changes
+
+1. src/nnue/accumulator.cpp
+   - Added AArch64 NEON kernels for incremental int16 accumulator row updates.
+   - Added a NEON int16 SCReLU output kernel and vectorized pairwise activation generation.
+   - Added a baseline NEON int8 first-layer fallback for the experimental deep NNUE head.
+   - Added a dedicated signed-int8 SDOT kernel when __ARM_FEATURE_DOTPROD is enabled.
+   - Added NEON float layers while preserving each neuron's addition order and disabling FMA contraction.
+   - Kept the existing AVX2 implementation and portable scalar fallback.
+
+2. src/nnue/network.h
+   - Documented and asserted that pairwise activations fit positive signed int8 (maximum 127),
+     which makes signed SDOT equivalent to the scalar uint8-by-int8 dot product.
+
+3. src/core/cpu.h
+   - Added Linux/AArch64 HWCAP_ASIMDDP runtime detection for DotProd builds.
+
+4. src/main.cpp
+   - Generalized the unsupported-CPU startup message for architecture-specific builds.
+
+5. README.md
+   - Documented Android ARM64 NEON and DotProd variants and the missing default network in this archive.
+
+6. .github/workflows/android.yml
+   - Added a manual Android NDK r27c/API 24 workflow for separate NEON and DotProd artifacts.
+   - Includes host unit tests, cross-compilation of engine and test targets, ELF/16 KiB alignment checks,
+     static libc++ dependency checks, and NEON/SDOT disassembly checks.
+
+Important source observation
+   - This Ayano source archive has no nets/default.nnue file. Unless supplied before the workflow runs,
+     both binaries are classical-evaluation builds; a compatible NNUE can still be loaded with EvalFile.

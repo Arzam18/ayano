@@ -143,6 +143,26 @@ Acepta `ARCH=avx2` y `ARCH=portable`, las mismas variantes de la tabla, y `STATI
 binario que funcione en otras distribuciones. `make test` compila y pasa los tests. Se ha probado
 con g++ 15 en WSL. Las herramientas solo se compilan con CMake, y `match` solo funciona en Windows.
 
+## Android ARM64 (NEON y DotProd)
+
+El proyecto incluye variantes Android ARM64 separadas, compiladas con Android NDK r27c y API 24:
+
+| Variante | Objetivo | Requisito |
+|---|---|---|
+| `android-arm64-neon` | ARMv8-A NEON, sin instrucciones opcionales de DotProd | ARM64 |
+| `android-arm64-dotprod` | NEON y `SDOT` para la primera capa int8 de la cabeza profunda | ARMv8.2-A con `FEAT_DotProd` |
+
+La cabeza profunda experimental almacena sus pesos de primera capa en `int8_t`. Sus activaciones
+pareadas son `(a*b)>>9`, con `a,b` entre 0 y 255; el máximo es 127. Por eso esas activaciones
+pueden interpretarse como `int8_t` no negativo y el kernel DotProd usa `SDOT` sin corrección de
+sesgo. La cabeza lineal habitual usa pesos `int16_t` y también dispone de kernels NEON. La variante
+DotProd comprueba `HWCAP_ASIMDDP` al arrancar en Linux/Android para evitar ejecutar `SDOT` en una
+CPU que no lo admita.
+
+El archivo de código fuente no contiene `nets/default.nnue`: sin ese archivo, CMake compila el motor
+sin red integrada y Ayano informa que usa la evaluación clásica. Para usar NNUE hay que suministrar
+una red compatible con `EvalFile` o incluir `nets/default.nnue` antes de compilar.
+
 ## Jugar contra él
 
 1. Instala una interfaz gratuita, como [Cute Chess](https://cutechess.com) o
@@ -405,6 +425,13 @@ Windows and Linux binaries are on the
 `avx2` for AMD Ryzen 1000 to 3000, and `portable` for CPUs without AVX2, which on Windows searches
 about 7 times fewer nodes per second. To build it yourself, use `scripts\build.cmd` on Windows or
 `make -j4` on Linux. The license is GPL-3.0 or later.
+
+Android ARM64 builds are also available from `.github/workflows/android.yml`: `android-arm64-neon`
+uses the ARMv8-A NEON baseline, while `android-arm64-dotprod` adds `SDOT` for the experimental deep
+NNUE head's signed-int8 first layer. The paired activations never exceed 127, so they are valid
+non-negative signed-int8 inputs. The DotProd build checks the CPU feature at startup. The source
+archive used for this port does not include `nets/default.nnue`, so those builds use classical
+evaluation unless a compatible network is supplied through `EvalFile` or embedded before building.
 
 The built-in network requires this notice: Contains information from
 [Leela Chess Zero training data, test80 2024, filtered (min-v2.v6)](https://huggingface.co/datasets/linrock/test80-2024),
