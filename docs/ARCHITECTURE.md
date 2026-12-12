@@ -4,7 +4,7 @@ Ayano es un motor UCI escrito desde cero en C++20. Usa las mismas técnicas que 
 motores modernos de primer nivel: bitboards, búsqueda alfa-beta con podas agresivas y
 evaluación con una red NNUE. Las técnicas están descritas públicamente, sobre todo en la
 [Chess Programming Wiki](https://www.chessprogramming.org). El código lo escribió una IA: el
-[README](../README.md#cómo-se-hizo) explica cómo se hizo.
+[README](../README.md#how-it-was-made) explica cómo se hizo.
 
 ## Mapa del código
 
