@@ -1,0 +1,186 @@
+# Builds Ayano for ARM64 and tests it on GitHub's ARM64 machines: Linux with glibc, Linux with musl
+# and Android. At the end it checks that every build searches the same nodes as on x86-64.
+name: ARM64
+
+on:
+  push:
+    branches: [main, arm64-support]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# With `bash` set explicitly, a failure inside a pipeline stops the step.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  x86-64:
+    name: x86-64 reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      nodes: ${{ steps.bench.outputs.nodes }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: make -j4 ARCH=portable
+      - name: Unit tests
+        run: make -j4 ARCH=portable test
+      - name: Bench
+        id: bench
+        run: |
+          ./ayano bench 13 | tee bench.txt
+          echo "nodes=$(awk '/^Nodos:/ {print $2}' bench.txt)" >> "$GITHUB_OUTPUT"
+
+  linux-glibc:
+    name: Linux ARM64, glibc
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    outputs:
+      nodes: ${{ steps.bench.outputs.nodes }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: make -j4
+      - name: Unit tests
+        run: make -j4 test
+      - name: Bench
+        id: bench
+        run: |
+          ./ayano bench 13 | tee bench.txt
+          echo "nodes=$(awk '/^Nodos:/ {print $2}' bench.txt)" >> "$GITHUB_OUTPUT"
+
+  # Alpine uses musl. Docker is called directly because JavaScript actions, such as checkout, do
+  # not work inside an Alpine container on ARM64.
+  linux-musl:
+    name: Linux ARM64, static musl
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    outputs:
+      nodes: ${{ steps.bench.outputs.nodes }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run the unit tests in Alpine
+        run: |
+          docker run --rm -v "$PWD:/ayano" -w /ayano alpine:3.25 sh -ec '
+            apk add --no-cache g++ make
+            make -j4 STATIC=1
+            make -j4 STATIC=1 test'
+      # From here on it runs outside Alpine: a static binary needs nothing from it.
+      - name: Bench
+        id: bench
+        run: |
+          test "$(readelf -lW ayano | grep -c INTERP)" = 0
+          ./ayano bench 13 | tee bench.txt
+          echo "nodes=$(awk '/^Nodos:/ {print $2}' bench.txt)" >> "$GITHUB_OUTPUT"
+      # Endgames that crashed with a 128 KB stack, which is what musl gives each thread. `bench`
+      # does not catch it: it searches on the main thread, which has its own.
+      - name: Deep endgame searches
+        run: |
+          search() {
+            printf '%s\n' 'setoption name Threads value 2' "position fen $1" \
+              'go movetime 10000' wait quit | ./ayano > "$2"
+          }
+          search '8/k7/3p4/p2P1p2/P2P1P2/8/8/K7 w - - 0 1' pawns.txt & a=$!
+          search '8/5pk1/6p1/R6p/5P1P/6P1/r5K1/8 w - - 0 1' rooks.txt & b=$!
+          search '8/pp3k2/2p2n1p/3p1p2/3P1P2/2P1NK1P/PP6/8 w - - 0 1' knights.txt & c=$!
+          wait $a
+          wait $b
+          wait $c
+          for f in pawns.txt rooks.txt knights.txt; do
+            echo "$f: $(grep '^info depth' "$f" | tail -1 | cut -c1-80)"
+            grep '^bestmove [a-h]' "$f"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ayano-linux-arm64-musl
+          path: ayano
+          if-no-files-found: error
+
+  # The NDK only runs on x86-64, so it builds here and the tests run in `android-run`.
+  android-build:
+    name: Android ARM64, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ARCH: arm64
+      CXX: aarch64-linux-android24-clang++
+      HOSTCXX: g++
+    steps:
+      - uses: actions/checkout@v7
+      - name: Add the NDK to the path
+        run: echo "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+      # Phones with 16 KB pages do not load a binary aligned to 4 KB.
+      - name: Build
+        run: |
+          make -j4 EXE=ayano-android LDFLAGS="-static-libstdc++ -Wl,-z,max-page-size=16384"
+          llvm-readelf -lW ayano-android | tee headers.txt
+          grep -q '/system/bin/linker64' headers.txt
+          test "$(awk '$1 == "LOAD" {print $NF}' headers.txt | sort -u)" = 0x4000
+      # With bionic inside the binary, the tests run on any ARM64 Linux, without a phone. A static
+      # binary needs API 29: below that, the NDK does not align its TLS segment and it won't start.
+      - name: Build static binaries for the tests
+        env:
+          CXX: aarch64-linux-android29-clang++
+        run: |
+          make -j4 BUILD=build/static EXE=ayano-static STATIC=1 \
+            ayano-static build/static/ayano-static_tests
+          mkdir android-tests
+          mv ayano-static build/static/ayano-static_tests android-tests/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ayano-android-arm64
+          path: ayano-android
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-tests
+          path: android-tests
+          if-no-files-found: error
+          retention-days: 1
+
+  android-run:
+    name: Android ARM64, tests
+    needs: android-build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    outputs:
+      nodes: ${{ steps.bench.outputs.nodes }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-tests
+      - name: Unit tests
+        run: |
+          chmod +x ayano-static ayano-static_tests
+          ./ayano-static_tests
+      - name: Bench
+        id: bench
+        run: |
+          ./ayano-static bench 13 | tee bench.txt
+          echo "nodes=$(awk '/^Nodos:/ {print $2}' bench.txt)" >> "$GITHUB_OUTPUT"
+
+  same-nodes:
+    name: Every build searches the same nodes
+    needs: [x86-64, linux-glibc, linux-musl, android-run]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      REFERENCE: ${{ needs.x86-64.outputs.nodes }}
+      GLIBC: ${{ needs.linux-glibc.outputs.nodes }}
+      MUSL: ${{ needs.linux-musl.outputs.nodes }}
+      ANDROID: ${{ needs.android-run.outputs.nodes }}
+    steps:
+      - run: |
+          echo "x86-64: $REFERENCE | glibc: $GLIBC | musl: $MUSL | Android: $ANDROID"
+          test -n "$REFERENCE"
+          test "$GLIBC" = "$REFERENCE"
+          test "$MUSL" = "$REFERENCE"
+          test "$ANDROID" = "$REFERENCE"
