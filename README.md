@@ -57,8 +57,13 @@ The design, the search, the network and how each part is verified are described 
 Measured against engines from the [CCRL Blitz](https://computerchess.org.uk/ccrl/404/) list of
 31 October 2026, Ayano 0.11.0 plays at about **3666 Elo** (3636 to 3694). On that scale it cannot be
 told apart from 0.10.0, at 3659 (3627 to 3689), although it beats it head to head by +44 ± 15 Elo.
-These are our own measurements, not CCRL ratings, all on an AMD Ryzen 5 5600 (6 cores, 12 threads).
-Elo figures carry their 95% error margin.
+
+CCRL has tested it too: on its [40/15 list](https://computerchess.org.uk/ccrl/4040/) of
+18 December 2026, Ayano 0.11.0 is rated **3547 ± 22** after 393 games, in 69th place. That list uses
+another scale, so the two figures cannot be compared directly.
+
+The other figures are our own measurements, not CCRL ratings, all on an AMD Ryzen 5 5600 (6 cores,
+12 threads). Elo figures carry their 95% error margin.
 
 <details>
 <summary>Games against engines from the CCRL list</summary>
