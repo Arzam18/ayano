@@ -4,6 +4,7 @@
 #include <chrono>
 #include <map>
 #include <new>
+#include <thread>
 
 namespace ayano {
 
@@ -64,7 +65,7 @@ void Engine::configure(const Position& root, std::span<const Key> game_keys,
 }
 
 void Engine::run_threads() {
-  std::vector<std::thread> helpers;
+  std::vector<SearchThread> helpers;
   helpers.reserve(workers_.size() - 1);
   for (std::size_t i = 1; i < workers_.size(); ++i) {
     helpers.emplace_back([worker = workers_[i].get()] { worker->run(); });
@@ -78,14 +79,14 @@ void Engine::run_threads() {
   }
 
   shared_.stop.store(true, std::memory_order_relaxed);
-  for (std::thread& helper : helpers) helper.join();
+  for (SearchThread& helper : helpers) helper.join();
 }
 
 void Engine::start(const Position& root, std::span<const Key> game_keys,
                    const SearchLimits& limits) {
   wait();
   configure(root, game_keys, limits);
-  search_thread_ = std::thread([this] {
+  search_thread_ = SearchThread([this] {
     run_threads();
     const SearchResult result = collect_result();
     if (shared_.listener) shared_.listener->on_best_move(result.best, result.ponder);

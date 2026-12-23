@@ -5,10 +5,10 @@
 #include <cstdint>
 #include <memory>
 #include <span>
-#include <thread>
 #include <vector>
 
 #include "core/prng.h"
+#include "search/search_thread.h"
 #include "search/worker.h"
 
 namespace ayano {
@@ -61,7 +61,7 @@ class Engine {
 
   SearchShared shared_;
   std::vector<std::unique_ptr<Worker>> workers_;
-  std::thread search_thread_;
+  SearchThread search_thread_;
   mutable Prng skill_rng_;
   Position root_;
   std::vector<Key> game_keys_;

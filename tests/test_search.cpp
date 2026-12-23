@@ -1,8 +1,14 @@
 #include <algorithm>
+#include <climits>
+#include <cstddef>
 #include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
+
+#if defined(__linux__)
+#include <pthread.h>
+#endif
 
 #include "board/movegen.h"
 #include "board/position.h"
@@ -144,6 +150,86 @@ TEST(varios_hilos_devuelven_una_jugada_legal) {
   const SearchResult result = engine.search_blocking(*pos, {}, limits);
   CHECK(legal_moves(*pos).contains(result.best));
 }
+
+#if defined(__linux__)
+namespace {
+
+// musl gives each thread a 128 KB stack, and Android less than 1 MB. glibc uses the system limit,
+// 8 MB, so it is lowered here: that way the bug also shows on desktop Linux. With 32 KB a short
+// search is enough to overflow; with 128 KB, the minimum on ARM64, it would depend on luck.
+class SmallDefaultStack {
+ public:
+  SmallDefaultStack(const SmallDefaultStack&) = delete;
+  SmallDefaultStack& operator=(const SmallDefaultStack&) = delete;
+#if defined(__GLIBC__)
+  SmallDefaultStack() {
+    CHECK_EQ(pthread_getattr_default_np(&saved_), 0);
+    pthread_attr_t small;
+    pthread_attr_init(&small);
+    const auto bytes = std::max<std::size_t>(32 * 1024, PTHREAD_STACK_MIN);
+    CHECK_EQ(pthread_attr_setstacksize(&small, bytes), 0);
+    CHECK_EQ(pthread_setattr_default_np(&small), 0);
+    pthread_attr_destroy(&small);
+  }
+  ~SmallDefaultStack() {
+    pthread_setattr_default_np(&saved_);
+    pthread_attr_destroy(&saved_);
+  }
+
+ private:
+  pthread_attr_t saved_;
+#else
+  SmallDefaultStack() {}
+  ~SmallDefaultStack() {}
+#endif
+};
+
+// `on_best_move` is called from the search thread, so it measures its own stack.
+class StackProbe : public SearchListener {
+ public:
+  void on_info(const SearchInfo&) override {}
+  void on_best_move(Move, Move) override {
+    pthread_attr_t attributes;
+    if (pthread_getattr_np(pthread_self(), &attributes) != 0) return;
+    pthread_attr_getstacksize(&attributes, &bytes);
+    pthread_attr_destroy(&attributes);
+  }
+
+  std::size_t bytes = 0;
+};
+
+}  // namespace
+
+TEST(search_thread_does_not_use_the_default_stack) {
+  const SmallDefaultStack small_stack;
+  StackProbe probe;
+  Engine engine;
+  engine.set_use_nnue(false);
+  engine.set_listener(&probe);
+  SearchLimits limits;
+  limits.depth = 1;
+  engine.start(Position::startpos(), {}, limits);
+  engine.wait();
+  // An endgame used about 7 KB per ply, and the search can reach MAX_PLY plies.
+  CHECK(probe.bytes >= std::size_t(MAX_PLY) * 8 * 1024);
+}
+
+// With `search_blocking` the first thread is the test's own, which has plenty of stack: if
+// anything overflows, it is one of the helper threads, and the process crashes. The limit is on
+// time so that those threads get to search even on a busy machine.
+TEST(helper_threads_do_not_use_the_default_stack) {
+  const SmallDefaultStack small_stack;
+  const auto pos = Position::from_fen("8/k7/3p4/p2P1p2/P2P1P2/8/8/K7 w - - 0 1");
+  CHECK(pos.has_value());
+  if (!pos) return;
+  Engine engine;
+  engine.set_use_nnue(false);
+  engine.set_threads(4);
+  SearchLimits limits;
+  limits.move_time_ms = 300;
+  CHECK(engine.search_blocking(*pos, {}, limits).best != Move::none());
+}
+#endif
 
 TEST(nivel_bajo_varia_las_jugadas_y_siempre_son_legales) {
   Engine engine;
