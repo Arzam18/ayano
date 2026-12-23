@@ -5,8 +5,6 @@
 
 #if defined(_MSC_VER)
 #include <intrin.h>
-#else
-#include <xmmintrin.h>
 #endif
 
 namespace ayano {
@@ -84,7 +82,11 @@ TranspositionTable::Bucket& TranspositionTable::bucket_for(Key key) const {
 }
 
 void TranspositionTable::prefetch(Key key) const {
+#if defined(_MSC_VER)
   _mm_prefetch(reinterpret_cast<const char*>(&bucket_for(key)), _MM_HINT_T0);
+#else
+  __builtin_prefetch(&bucket_for(key));
+#endif
 }
 
 bool TranspositionTable::probe(Key key, TTData& out) const {

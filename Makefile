@@ -1,17 +1,20 @@
-# Compila el motor y los tests en Linux con g++ o clang++. En Windows: scripts\build.cmd.
+# Builds the engine and the tests on Linux with g++ or clang++. On Windows: scripts\build.cmd.
 #
-#   make                 AVX2 + BMI2/PEXT, para CPUs modernas
-#   make ARCH=avx2       AVX2 sin PEXT, para AMD Ryzen 1000 a 3000
-#   make ARCH=portable   sin instrucciones especiales
-#   make test            compila y pasa los tests
-#   make STATIC=1        binario estatico, para que funcione en otras distribuciones
+#   make                 AVX2 + BMI2/PEXT, for modern CPUs; on an ARM64 machine, ARCH=arm64
+#   make ARCH=avx2       AVX2 without PEXT, for AMD Ryzen 1000 to 3000
+#   make ARCH=portable   no special instructions
+#   make ARCH=arm64      64-bit ARM, both Linux and Android
+#   make test            builds and runs the tests
+#   make STATIC=1        static binary, so that it works on other distributions
 #
-# Variables: CXX, EXE, EVALFILE (la red que se integra en el ejecutable) y CXXFLAGS, que se
-# suman a las opciones de optimizacion. Tras cambiar CXXFLAGS hace falta `make clean`.
+# Variables: CXX, EXE, EVALFILE (the network embedded in the executable) and CXXFLAGS, which is
+# added to the optimization flags. After changing CXXFLAGS, run `make clean`.
+# To build for another machine, HOSTCXX is this machine's compiler: embed_net runs here.
 
 CXX ?= g++
+HOSTCXX ?= $(CXX)
 EXE ?= ayano
-ARCH ?= native
+ARCH ?= $(if $(filter aarch64 arm64,$(shell uname -m)),arm64,native)
 EVALFILE ?= nets/default.nnue
 BUILD ?= build/linux-$(notdir $(CXX))-$(ARCH)
 
@@ -19,10 +22,10 @@ ifeq ($(ARCH),native)
   ARCH_FLAGS := -mavx2 -mbmi -mbmi2 -mpopcnt -mlzcnt -DAYANO_USE_PEXT
 else ifeq ($(ARCH),avx2)
   ARCH_FLAGS := -mavx2 -mbmi -mbmi2 -mpopcnt -mlzcnt
-else ifeq ($(ARCH),portable)
+else ifneq ($(filter portable arm64,$(ARCH)),)
   ARCH_FLAGS :=
 else
-  $(error ARCH debe ser native, avx2 o portable)
+  $(error ARCH must be native, avx2, portable or arm64)
 endif
 
 ALL_FLAGS := -std=c++20 -O3 -DNDEBUG -Wall -Wextra -ffp-contract=off -Isrc -Itests -pthread $(ARCH_FLAGS) \
@@ -52,7 +55,7 @@ $(BUILD)/embedded_net.o: $(BUILD)/embedded_net.cpp
 
 $(BUILD)/embed_net: tools/embed_net.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) -std=c++20 -O1 $< -o $@
+	$(HOSTCXX) -std=c++20 -O1 $< -o $@
 
 $(BUILD)/embedded_net.cpp: $(EVALFILE) $(BUILD)/embed_net
 	$(BUILD)/embed_net $(EVALFILE) $@
