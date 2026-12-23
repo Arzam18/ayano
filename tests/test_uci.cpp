@@ -151,7 +151,7 @@ TEST(uci_acepta_fen_con_jugadas) {
 TEST(uci_rechaza_fen_invalido_y_conserva_la_posicion) {
   UciSession session;
   session.run("position startpos");
-  CHECK(contains(session.run("position fen esto/no/es/un/fen w - - 0 1"), "error"));
+  CHECK(contains(session.run("position fen this/is/not/a/fen w - - 0 1"), "error"));
   CHECK(contains(session.run("d"), kStartFen));
 }
 
@@ -165,7 +165,7 @@ TEST(uci_rechaza_jugada_ilegal_y_conserva_la_posicion) {
 TEST(uci_position_sin_argumentos_es_un_error) {
   UciSession session;
   CHECK(contains(session.run("position"), "error"));
-  CHECK(contains(session.run("position algo"), "error"));
+  CHECK(contains(session.run("position something"), "error"));
 }
 
 TEST(uci_go_devuelve_una_jugada) {
@@ -188,7 +188,7 @@ TEST(uci_go_con_reloj_responde_rapido) {
 TEST(uci_go_con_valores_invalidos_avisa_y_responde_igualmente) {
   UciSession session;
   session.run("position startpos");
-  const std::string reply = session.search("go depth muchos");
+  const std::string reply = session.search("go depth many");
   CHECK(contains(reply, "error"));
   CHECK(contains(reply, "bestmove"));
   CHECK(!contains(reply, "bestmove 0000"));
@@ -254,13 +254,13 @@ TEST(uci_ponderhit_libera_la_respuesta) {
 TEST(uci_valida_las_opciones) {
   UciSession session;
   CHECK(contains(session.run("setoption name Hash value 0"), "error"));
-  CHECK(contains(session.run("setoption name Hash value mucho"), "error"));
+  CHECK(contains(session.run("setoption name Hash value plenty"), "error"));
   CHECK(contains(session.run("setoption name Threads value 100000"), "error"));
-  CHECK(contains(session.run("setoption name Inventada value 1"), "error"));
+  CHECK(contains(session.run("setoption name Invented value 1"), "error"));
   CHECK(!contains(session.run("setoption name Hash value 8"), "error"));
   CHECK(!contains(session.run("setoption name Threads value 2"), "error"));
   CHECK(!contains(session.run("setoption name Move Overhead value 50"), "error"));
-  CHECK(contains(session.run("setoption name EvalFile value no_existe.nnue"), "error"));
+  CHECK(contains(session.run("setoption name EvalFile value does_not_exist.nnue"), "error"));
 }
 
 TEST(uci_hash_pequeno_permite_buscar) {
@@ -273,7 +273,7 @@ TEST(uci_hash_pequeno_permite_buscar) {
 // What was learned with one network is not valid for another: if the new one evaluates everything
 // as 0, any other value would come from the hash table or the corrections of the previous one.
 TEST(uci_cargar_una_red_olvida_lo_aprendido) {
-  const std::string path = "test_red_uci.nnue";
+  const std::string path = "test_uci_network.nnue";
   const auto blank = std::make_unique<nnue::Network>();
   blank->eval_scale = 400;
   std::string error;
@@ -282,7 +282,7 @@ TEST(uci_cargar_una_red_olvida_lo_aprendido) {
   UciSession session;
   session.run("position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBN1 w Qkq - 0 1");
   (void)session.search("go depth 8");
-  CHECK(contains(session.run("setoption name EvalFile value " + path), "red cargada"));
+  CHECK(contains(session.run("setoption name EvalFile value " + path), "network loaded"));
   CHECK(contains(session.search("go depth 1"), "score cp 0 "));
 
   std::remove(path.c_str());

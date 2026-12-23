@@ -72,22 +72,22 @@ bool Position::parse_placement(std::string_view text, std::string* error) {
   int rank = 7;
   for (const char c : text) {
     if (c == '/') {
-      if (file != 8) return fail(error, "cada fila del FEN debe tener 8 casillas");
-      if (--rank < 0) return fail(error, "el FEN tiene mas de 8 filas");
+      if (file != 8) return fail(error, "each rank of the FEN must have 8 squares");
+      if (--rank < 0) return fail(error, "the FEN has more than 8 ranks");
       file = 0;
     } else if (c >= '1' && c <= '8') {
       file += c - '0';
-      if (file > 8) return fail(error, "fila del FEN demasiado larga");
+      if (file > 8) return fail(error, "a rank of the FEN is too long");
     } else {
       const std::size_t index = kPieceChars.find(c);
       if (index == std::string_view::npos) {
-        return fail(error, std::string("caracter invalido en el FEN: ") + c);
+        return fail(error, std::string("invalid character in the FEN: ") + c);
       }
-      if (file > 7) return fail(error, "fila del FEN demasiado larga");
+      if (file > 7) return fail(error, "a rank of the FEN is too long");
       put_piece(Piece(index), make_square(file++, rank));
     }
   }
-  if (rank != 0 || file != 8) return fail(error, "el FEN debe tener exactamente 8 filas");
+  if (rank != 0 || file != 8) return fail(error, "the FEN must have exactly 8 ranks");
   return true;
 }
 
@@ -102,7 +102,7 @@ bool Position::parse_castling(std::string_view text, std::string* error) {
       case 'Q': right = WHITE_OOO; rook_square = A1; break;
       case 'k': right = BLACK_OO; rook_square = H8; color = BLACK; break;
       case 'q': right = BLACK_OOO; rook_square = A8; color = BLACK; break;
-      default: return fail(error, std::string("derecho de enroque invalido: ") + c);
+      default: return fail(error, std::string("invalid castling right: ") + c);
     }
     // A right without the king or the rook on its initial square cannot be used: it is ignored.
     const Square king_home = color == WHITE ? E1 : E8;
@@ -117,10 +117,10 @@ bool Position::parse_castling(std::string_view text, std::string* error) {
 bool Position::parse_en_passant(std::string_view text, std::string* error) {
   if (text == "-") return true;
   if (text.size() != 2 || text[0] < 'a' || text[0] > 'h') {
-    return fail(error, "casilla al paso invalida");
+    return fail(error, "invalid en passant square");
   }
   const int expected_rank = stm_ == WHITE ? 5 : 2;
-  if (text[1] - '1' != expected_rank) return fail(error, "casilla al paso en fila incorrecta");
+  if (text[1] - '1' != expected_rank) return fail(error, "en passant square on the wrong rank");
   const Square target = make_square(text[0] - 'a', expected_rank);
   const Square pushed = target - pawn_push(stm_);
   const bool pawn_is_there = board_[pushed] == make_piece(~stm_, PAWN);
@@ -130,18 +130,18 @@ bool Position::parse_en_passant(std::string_view text, std::string* error) {
 
 bool Position::validate(std::string* error) const {
   for (const Color c : {WHITE, BLACK}) {
-    if (popcount(pieces(c, KING)) != 1) return fail(error, "cada bando necesita exactamente un rey");
-    if (popcount(pieces(c)) > kMaxPiecesPerSide) return fail(error, "demasiadas piezas en un bando");
-    if (popcount(pieces(c, PAWN)) > kMaxPawnsPerSide) return fail(error, "demasiados peones");
+    if (popcount(pieces(c, KING)) != 1) return fail(error, "each side needs exactly one king");
+    if (popcount(pieces(c)) > kMaxPiecesPerSide) return fail(error, "too many pieces on one side");
+    if (popcount(pieces(c, PAWN)) > kMaxPawnsPerSide) return fail(error, "too many pawns");
   }
-  if (pieces(PAWN) & (RANK_1_BB | RANK_8_BB)) return fail(error, "peon en la primera u octava fila");
+  if (pieces(PAWN) & (RANK_1_BB | RANK_8_BB)) return fail(error, "pawn on the first or last rank");
   return true;
 }
 
 std::optional<Position> Position::from_fen(std::string_view fen, std::string* error) {
   const std::vector<std::string_view> fields = split_fields(fen);
   if (fields.size() < 4 || fields.size() > 6) {
-    fail(error, "un FEN necesita entre 4 y 6 campos");
+    fail(error, "a FEN needs between 4 and 6 fields");
     return std::nullopt;
   }
 
@@ -151,7 +151,7 @@ std::optional<Position> Position::from_fen(std::string_view fen, std::string* er
   if (!pos.validate(error)) return std::nullopt;
 
   if (fields[1] != "w" && fields[1] != "b") {
-    fail(error, "el turno debe ser 'w' o 'b'");
+    fail(error, "the side to move must be 'w' or 'b'");
     return std::nullopt;
   }
   pos.stm_ = fields[1] == "w" ? WHITE : BLACK;
@@ -165,7 +165,7 @@ std::optional<Position> Position::from_fen(std::string_view fen, std::string* er
   if (fields.size() >= 5) {
     const auto rule50 = parse_non_negative(fields[4]);
     if (!rule50 || *rule50 > kMaxRule50) {
-      fail(error, "contador de medias jugadas invalido");
+      fail(error, "invalid halfmove counter");
       return std::nullopt;
     }
     pos.rule50_ = std::uint8_t(*rule50);
@@ -173,7 +173,7 @@ std::optional<Position> Position::from_fen(std::string_view fen, std::string* er
   if (fields.size() == 6) {
     const auto parsed = parse_non_negative(fields[5]);
     if (!parsed || *parsed > 30000) {
-      fail(error, "numero de jugada invalido");
+      fail(error, "invalid move number");
       return std::nullopt;
     }
     full_move = *parsed == 0 ? 1 : *parsed;
@@ -181,7 +181,7 @@ std::optional<Position> Position::from_fen(std::string_view fen, std::string* er
   pos.game_ply_ = std::uint16_t(2 * (full_move - 1) + (pos.stm_ == BLACK ? 1 : 0));
 
   if (pos.attackers_to(pos.king_sq_[~pos.stm_]) & pos.by_color_[pos.stm_]) {
-    fail(error, "el bando sin turno esta en jaque");
+    fail(error, "the side not to move is in check");
     return std::nullopt;
   }
 
@@ -190,7 +190,7 @@ std::optional<Position> Position::from_fen(std::string_view fen, std::string* er
   if (pos.ep_ != NO_SQUARE) pos.key_ ^= zobrist::en_passant(file_of(pos.ep_));
   pos.refresh_check_info();
   if (popcount(pos.checkers_) > kMaxCheckers) {
-    fail(error, "ninguna jugada legal produce mas de dos jaques a la vez");
+    fail(error, "no legal move gives more than two checks at once");
     return std::nullopt;
   }
   return pos;

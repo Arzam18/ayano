@@ -18,12 +18,12 @@ constexpr std::size_t kWordsPerLine = 8;
 
 int main(int argc, char** argv) {
   if (argc != 3) {
-    std::cerr << "uso: embed_net red.nnue salida.cpp\n";
+    std::cerr << "usage: embed_net network.nnue output.cpp\n";
     return 2;
   }
   std::ifstream in(argv[1], std::ios::binary);
   if (!in) {
-    std::cerr << "no se pudo abrir " << argv[1] << "\n";
+    std::cerr << "could not open " << argv[1] << "\n";
     return 1;
   }
   std::vector<char> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
       << "}\n\n}  // namespace ayano::nnue\n";
   out.close();
   if (out.fail()) {
-    std::cerr << "no se pudo escribir " << argv[2] << "\n";
+    std::cerr << "could not write " << argv[2] << "\n";
     return 1;
   }
   return 0;

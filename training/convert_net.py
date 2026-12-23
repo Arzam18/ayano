@@ -44,7 +44,7 @@ def read_sections(path: str) -> list[np.ndarray]:
     sizes = (INPUTS * HIDDEN, HIDDEN, OUTPUTS * 2 * HIDDEN, OUTPUTS)
     total = 2 * sum(sizes)
     if not total <= len(data) < total + 64:
-        sys.exit(f'tamano inesperado: {len(data)} bytes, se esperaban {total}')
+        sys.exit(f'unexpected size: {len(data)} bytes, expected {total}')
     offset = 0
     sections = []
     for count in sizes:
@@ -115,10 +115,10 @@ def engine_evals(engine: str, net: str, fens: list[str]) -> list[int]:
     lines.append('quit')
     result = subprocess.run([engine], input='\n'.join(lines) + '\n', capture_output=True,
                             text=True, timeout=60, check=True)
-    if 'red cargada' not in result.stdout:
-        sys.exit('el motor no cargo la red')
+    if 'network loaded' not in result.stdout:
+        sys.exit('the engine did not load the network')
     return [int(line.split(':')[1].split()[0]) for line in result.stdout.splitlines()
-            if line.startswith('Evaluacion')]
+            if line.startswith('Evaluation')]
 
 
 def main() -> None:
@@ -127,8 +127,8 @@ def main() -> None:
     source, target = sys.argv[1], sys.argv[2]
     scale = int(sys.argv[3]) if len(sys.argv) > 3 else 400
     sections = read_sections(source)
-    print('rango de pesos de entrada', int(sections[0].min()), int(sections[0].max()))
-    print('rango de pesos de salida', int(sections[2].min()), int(sections[2].max()))
+    print('input weight range', int(sections[0].min()), int(sections[0].max()))
+    print('output weight range', int(sections[2].min()), int(sections[2].max()))
     with open(target, 'wb') as out:
         out.write(struct.pack('<4siiii', MAGIC, INPUTS, HIDDEN, OUTPUTS, scale))
         for section in sections:
@@ -136,11 +136,11 @@ def main() -> None:
     if len(sys.argv) > 4:
         got = engine_evals(sys.argv[4], target, TEST_FENS)
         want = [evaluate(sections, fen, scale) for fen in TEST_FENS]
-        print('motor     ', got)
-        print('referencia', want)
+        print('engine   ', got)
+        print('reference', want)
         if got != want:
-            sys.exit('NO COINCIDEN')
-        print('COINCIDEN')
+            sys.exit('NO MATCH')
+        print('MATCH')
 
 
 if __name__ == '__main__':

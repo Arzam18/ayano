@@ -24,7 +24,7 @@ inline constexpr int kFeatures = kPieceSquareInputs * kKingBuckets;
 #define AYANO_HIDDEN 1024
 #endif
 inline constexpr int kHidden = AYANO_HIDDEN;
-static_assert(kHidden > 0 && kHidden % 16 == 0, "AVX2 procesa las neuronas de 16 en 16");
+static_assert(kHidden > 0 && kHidden % 16 == 0, "AVX2 processes the neurons 16 at a time");
 inline constexpr int kOutputBuckets = 8;
 inline constexpr int kQuantActivation = 255;  // scale of the input layer (QA)
 inline constexpr int kQuantWeight = 64;       // scale of the output layer (QB)
@@ -42,8 +42,8 @@ inline constexpr int kDeepL2 = 32;
 inline constexpr int kPairShift = 9;
 inline constexpr int kPairMax = (kQuantActivation * kQuantActivation) >> kPairShift;
 inline constexpr int kDeepWeightScale = 64;  // scale of the int8 weights of the first layer
-static_assert(kPairMax <= 127, "maddubs suma dos productos u8 x i8 en 16 bits con signo");
-static_assert(kPairs % 32 == 0, "AVX2 procesa las parejas de 32 en 32");
+static_assert(kPairMax <= 127, "maddubs adds two u8 x i8 products in 16 signed bits");
+static_assert(kPairs % 32 == 0, "AVX2 processes the pairs 32 at a time");
 
 enum class Head : std::uint8_t { Linear, Deep };
 

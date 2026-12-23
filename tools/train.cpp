@@ -35,7 +35,7 @@ Number parse_number(const std::string& text) {
   const char* const end = text.data() + text.size();
   const auto [parsed_to, code] = std::from_chars(text.data(), end, value);
   if (code != std::errc{} || parsed_to != end) {
-    throw std::invalid_argument("numero invalido: " + text);
+    throw std::invalid_argument("invalid number: " + text);
   }
   return value;
 }
@@ -53,19 +53,19 @@ void apply_option(Options& options, const std::string& name, const std::string& 
   else if (name == "--batch") config.batch_size = parse_number<std::size_t>(value);
   else if (name == "--seed") config.seed = parse_number<std::uint64_t>(value);
   else if (name == "--max-positions") options.max_positions = parse_number<std::uint64_t>(value);
-  else throw std::invalid_argument("opcion desconocida: " + name);
+  else throw std::invalid_argument("unknown option: " + name);
 }
 
 bool parse_args(int argc, char** argv, Options& options) {
   try {
-    if (argc % 2 == 0) throw std::invalid_argument("cada opcion necesita un valor");
+    if (argc % 2 == 0) throw std::invalid_argument("each option needs a value");
     for (int i = 1; i + 1 < argc; i += 2) apply_option(options, argv[i], argv[i + 1]);
   } catch (const std::invalid_argument& error) {
     std::cerr << "Error: " << error.what() << "\n";
     return false;
   }
   if (options.inputs.empty()) {
-    std::cerr << "Uso: train --data archivo --out prefijo --epochs N --threads N\n";
+    std::cerr << "Usage: train --data file --out prefix --epochs N --threads N\n";
     return false;
   }
   if (const auto problem = train::config_error(options.config)) {
@@ -81,7 +81,7 @@ bool prepare_output_folder(const std::string& prefix) {
   if (folder.empty()) return true;
   std::error_code error;
   std::filesystem::create_directories(folder, error);
-  if (error) std::cerr << "Error: no se pudo crear " << folder.string() << "\n";
+  if (error) std::cerr << "Error: could not create " << folder.string() << "\n";
   return !error;
 }
 
@@ -90,11 +90,11 @@ bool load_samples(const std::string& path, std::vector<nnue::PackedPosition>& sa
   std::error_code error;
   const std::uintmax_t size = std::filesystem::file_size(path, error);
   if (error) {
-    std::cerr << "No se pudo leer " << path << "\n";
+    std::cerr << "Could not read " << path << "\n";
     return false;
   }
   if (size % sizeof(nnue::PackedPosition) != 0) {
-    std::cerr << "Aviso: " << path << " tiene un registro incompleto al final\n";
+    std::cerr << "Warning: " << path << " has an incomplete record at the end\n";
   }
   std::uint64_t count = size / sizeof(nnue::PackedPosition);
   if (limit > 0 && samples.size() + count > limit) count = limit - samples.size();
@@ -123,8 +123,8 @@ int main(int argc, char** argv) {
   }
   const std::size_t discarded = std::erase_if(
       samples, [](const nnue::PackedPosition& sample) { return !nnue::is_valid(sample); });
-  if (discarded > 0) std::cerr << "Aviso: " << discarded << " registros invalidos\n";
-  std::cout << "Posiciones: " << samples.size() << std::endl;
+  if (discarded > 0) std::cerr << "Warning: " << discarded << " invalid records\n";
+  std::cout << "Positions: " << samples.size() << std::endl;
 
   auto network = std::make_unique<train::FloatNetwork>();
   network->randomize(options.config.seed);

@@ -171,7 +171,7 @@ void pairwise(const std::int16_t* values, std::uint8_t* out) {
 // Integer sums do not depend on the order: the result is that of the scalar version.
 void deep_first_layer(const std::uint8_t* inputs, const std::int8_t* weights,
                       std::array<std::int32_t, kDeepL1>& sums) {
-  static_assert(kDeepL1 == 16, "dos registros de 8 neuronas");
+  static_assert(kDeepL1 == 16, "two registers of 8 neurons");
   constexpr int kGroups = kDeepInputs / 4;
   std::array<std::uint16_t, kGroups> active;
   int count = 0;

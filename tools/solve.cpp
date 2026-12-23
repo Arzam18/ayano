@@ -71,14 +71,14 @@ int main(int argc, char** argv) {
     }
   }
   if (epd_path.empty()) {
-    std::cerr << "Uso: solve --epd archivo --ms N --threads N [--net red] [--classical]\n";
+    std::cerr << "Usage: solve --epd file --ms N --threads N [--net network] [--classical]\n";
     return 1;
   }
 
   attacks::init();
   zobrist::init();
   std::string error;
-  if (!nnue::init(&error)) std::cerr << "Aviso: red integrada rechazada: " << error << "\n";
+  if (!nnue::init(&error)) std::cerr << "Warning: embedded network rejected: " << error << "\n";
   if (!net_path.empty()) {
     if (!nnue::load_network_file(net_path, &error)) {
       std::cerr << "Error: " << error << "\n";
@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
 
   std::ifstream in(epd_path);
   if (!in) {
-    std::cerr << "No se pudo abrir " << epd_path << "\n";
+    std::cerr << "Could not open " << epd_path << "\n";
     return 1;
   }
 
@@ -113,11 +113,11 @@ int main(int argc, char** argv) {
                     test.best_moves.end();
     solved += ok;
     ++total;
-    std::cout << (ok ? "[ok]    " : "[fallo] ") << test.name << " juega "
-              << result.best.to_uci() << " (prof. " << result.depth << ", " << result.score
+    std::cout << (ok ? "[ok]   " : "[fail] ") << test.name << " plays "
+              << result.best.to_uci() << " (depth " << result.depth << ", " << result.score
               << " cp)" << std::endl;
   }
 
-  std::cout << "Resueltas: " << solved << "/" << total << std::endl;
+  std::cout << "Solved: " << solved << "/" << total << std::endl;
   return 0;
 }

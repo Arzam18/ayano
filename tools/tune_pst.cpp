@@ -127,13 +127,13 @@ bool load_dataset(const Options& options, Dataset& dataset) {
     std::error_code code;
     const std::uintmax_t size = std::filesystem::file_size(path, code);
     if (code) {
-      std::cerr << "No se pudo leer " << path << "\n";
+      std::cerr << "Could not read " << path << "\n";
       return false;
     }
     total += size / sizeof(nnue::PackedPosition);
   }
   if (total == 0) {
-    std::cerr << "Los datos estan vacios\n";
+    std::cerr << "The data is empty\n";
     return false;
   }
 
@@ -143,7 +143,7 @@ bool load_dataset(const Options& options, Dataset& dataset) {
   for (const std::string& path : options.data) {
     std::ifstream in(path, std::ios::binary);
     if (!in) {
-      std::cerr << "No se pudo abrir " << path << "\n";
+      std::cerr << "Could not open " << path << "\n";
       return false;
     }
     while (in) {
@@ -155,12 +155,12 @@ bool load_dataset(const Options& options, Dataset& dataset) {
       }
     }
     if (in.bad()) {
-      std::cerr << "Error de lectura en " << path << "\n";
+      std::cerr << "Read error in " << path << "\n";
       return false;
     }
   }
   if (dataset.train.empty() || dataset.validation.empty()) {
-    std::cerr << "Hacen falta al menos " << kValidationPeriod << " posiciones validas\n";
+    std::cerr << "At least " << kValidationPeriod << " valid positions are needed\n";
     return false;
   }
   return true;
@@ -254,7 +254,7 @@ Parameters fit(const Dataset& dataset, const Options& options) {
       parameters[i] -= rate * mean / (std::sqrt(variance) + kEpsilon);
     }
     if (step % kReportEverySteps == 0 || step == options.steps) {
-      std::cout << "Paso " << step << ": error de validacion " << std::fixed
+      std::cout << "Step " << step << ": validation error " << std::fixed
                 << std::setprecision(6) << mean_error(dataset.validation, parameters)
                 << std::endl;
     }
@@ -348,18 +348,18 @@ bool parse_options(int argc, char** argv, Options& options) {
 int run(const Options& options) {
   Dataset dataset;
   if (!load_dataset(options, dataset)) return 1;
-  std::cout << "Posiciones: " << dataset.train.size() << " para ajustar y "
-            << dataset.validation.size() << " para validar\n"
-            << "Error de las tablas compiladas: " << std::fixed << std::setprecision(6)
+  std::cout << "Positions: " << dataset.train.size() << " for tuning and "
+            << dataset.validation.size() << " for validation\n"
+            << "Error of the compiled tables: " << std::fixed << std::setprecision(6)
             << dataset.current_error / double(dataset.validation.size()) << std::endl;
 
   Parameters parameters = fit(dataset, options);
   const int cleared = clear_rare_squares(dataset, parameters);
-  std::cout << "Casillas sin datos suficientes: " << cleared << "\n"
-            << "Error final de validacion: " << mean_error(dataset.validation, parameters)
+  std::cout << "Squares without enough data: " << cleared << "\n"
+            << "Final validation error: " << mean_error(dataset.validation, parameters)
             << "\n";
   if (!write_header(options.output, parameters)) {
-    std::cerr << "No se pudo escribir " << options.output << "\n";
+    std::cerr << "Could not write " << options.output << "\n";
     return 1;
   }
   return 0;
@@ -370,7 +370,7 @@ int run(const Options& options) {
 int main(int argc, char** argv) {
   Options options;
   if (!parse_options(argc, argv, options)) {
-    std::cerr << "Uso: tune_pst --data archivo [--data otro] --output pst.h "
+    std::cerr << "Usage: tune_pst --data file [--data other] --output pst.h "
                  "[--samples N] [--steps N] [--threads N]\n";
     return 1;
   }

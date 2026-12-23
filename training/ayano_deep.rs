@@ -65,7 +65,7 @@ fn keep(entry: &TrainingDataEntry) -> bool {
 }
 
 fn main() {
-    let net_id: String = env_or("AYANO_NET", "ayano-profunda".to_string());
+    let net_id: String = env_or("AYANO_NET", "ayano-deep".to_string());
     let superbatches: usize = env_or("AYANO_SB", 200);
     let wdl_start: f32 = env_or("AYANO_WDL_START", 0.2);
     let wdl_end: f32 = env_or("AYANO_WDL_END", 0.4);
@@ -141,12 +141,12 @@ fn main() {
         LocalSettings { threads: 2, test_set: None, output_directory: "checkpoints", batch_queue_size: 32 };
 
     let mut paths: Vec<String> = std::fs::read_dir(&data)
-        .expect("no se pudo leer la carpeta de datos")
+        .expect("could not read the data folder")
         .map(|entry| entry.unwrap().path().to_str().unwrap().to_string())
         .filter(|path| path.ends_with(".binpack"))
         .collect();
     paths.sort();
-    println!("Datos: {paths:?}");
+    println!("Data: {paths:?}");
     let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
     let loader = SfBinpackLoader::new_concat_multiple(&paths, LOADER_BUFFER_MB, LOADER_THREADS, keep);
 

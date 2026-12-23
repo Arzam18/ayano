@@ -58,7 +58,7 @@ TEST(fen_ida_y_vuelta) {
 TEST(fen_invalidos_se_rechazan_con_mensaje) {
   const std::vector<std::string> invalid = {
       "",
-      "basura",
+      "garbage",
       "8/8/8/8/8/8/8/8 w - - 0 1",                                 // no kings
       "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1",  // invalid side to move
       "rnbqkbnr/pppppppp/9/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",  // rank too long
@@ -139,7 +139,7 @@ TEST(is_pseudo_legal_acepta_exactamente_las_jugadas_generadas) {
         const bool listed = std::find(legal.begin(), legal.end(), candidate.raw()) != legal.end();
         const bool accepted = pos.is_pseudo_legal(candidate) && pos.is_legal(candidate);
         if (accepted != listed) {
-          testfw::fail(__FILE__, __LINE__, pos.fen() + " jugada " + candidate.to_uci());
+          testfw::fail(__FILE__, __LINE__, pos.fen() + " move " + candidate.to_uci());
         }
       }
     }

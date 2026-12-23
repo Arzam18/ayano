@@ -10,7 +10,7 @@
 
 int main(int argc, char** argv) {
   if (!ayano::cpu_supports_this_build()) {
-    std::cout << "info string error: esta CPU no tiene AVX2 o BMI2; usa la variante portable"
+    std::cout << "info string error: this CPU has no AVX2 or BMI2; use the portable build"
               << std::endl;
     return 1;
   }
@@ -21,9 +21,9 @@ int main(int argc, char** argv) {
   // Without this warning the engine would silently switch to the classical evaluation.
   std::string error;
   if (!ayano::nnue::init(&error)) {
-    std::cout << "info string error: red integrada rechazada: " << error << std::endl;
+    std::cout << "info string error: embedded network rejected: " << error << std::endl;
   } else if (!ayano::nnue::active_network()) {
-    std::cout << "info string sin red integrada: se usa la evaluacion clasica" << std::endl;
+    std::cout << "info string no embedded network: using the classical evaluation" << std::endl;
   }
 
   ayano::Uci uci;

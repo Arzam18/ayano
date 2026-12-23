@@ -156,7 +156,7 @@ TEST(gradiente_coincide_con_diferencias_finitas) {
     const double tolerance = 1e-5 + 0.05 * std::abs(numeric);
     if (std::abs(numeric - double(analytic)) > tolerance) {
       testfw::fail(__FILE__, __LINE__,
-                   "numerico " + std::to_string(numeric) + " analitico " +
+                   "numeric " + std::to_string(numeric) + " analytic " +
                        std::to_string(analytic));
     }
   };
@@ -204,7 +204,7 @@ TEST(cuantizar_conserva_la_evaluacion) {
     const Value actual = evaluate_from_scratch(*quantized, *pos);
     if (std::abs(expected - float(actual)) > 2.0f) {
       testfw::fail(__FILE__, __LINE__,
-                   std::string(fen) + ": flotante " + std::to_string(expected) + " cuantizada " +
+                   std::string(fen) + ": float " + std::to_string(expected) + " quantized " +
                        std::to_string(actual));
     }
   }
@@ -235,7 +235,7 @@ TEST(entrenar_falla_si_no_puede_guardar_la_red) {
   config.epochs = 2;
   config.batch_size = 256;
   config.threads = 1;
-  config.output_prefix = "carpeta_que_no_existe/red";
+  config.output_prefix = "folder_that_does_not_exist/network";
   std::string error;
   CHECK(!ayano::train::train(*network, samples, config, &error));
   CHECK(!error.empty());
@@ -248,7 +248,7 @@ TEST(entrenar_falla_si_no_queda_un_lote_completo) {
   TrainConfig config;
   config.batch_size = 300;
   config.threads = 1;
-  config.output_prefix = "test_entrenamiento_sin_lotes";
+  config.output_prefix = "test_training_without_batches";
   std::string error;
   CHECK(!ayano::train::train(*network, samples, config, &error));
   CHECK(!error.empty());
@@ -263,7 +263,7 @@ TEST(entrenar_falla_si_la_perdida_no_es_finita) {
   config.epochs = 1;
   config.batch_size = 256;
   config.threads = 1;
-  config.output_prefix = "test_entrenamiento_divergente";
+  config.output_prefix = "test_diverging_training";
   std::string error;
   CHECK(!ayano::train::train(*network, samples, config, &error));
   CHECK(!error.empty());
@@ -282,7 +282,7 @@ TEST(entrenar_reduce_la_perdida) {
   config.batch_size = 256;
   config.threads = 2;
   config.wdl_weight = 0.0f;
-  config.output_prefix = "test_entrenamiento_temporal";
+  config.output_prefix = "test_temporary_training";
   std::string error;
   CHECK(ayano::train::train(*network, samples, config, &error));
   CHECK(error.empty());

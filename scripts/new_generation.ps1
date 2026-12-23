@@ -36,34 +36,34 @@ $bin = "build\release"
 Push-Location (Join-Path $PSScriptRoot "..")
 try {
   foreach ($tool in "datagen", "train", "match", "ayano") {
-    if (-not (Test-Path "$bin\$tool.exe")) { throw "Falta $tool.exe: compila con scripts\build.cmd" }
+    if (-not (Test-Path "$bin\$tool.exe")) { throw "$tool.exe not found: run scripts\build.cmd" }
   }
-  if (-not (Test-Path $CurrentNet)) { throw "No existe la red $CurrentNet" }
+  if (-not (Test-Path $CurrentNet)) { throw "The network $CurrentNet does not exist" }
   if ((Test-Path "data\$Name.bin") -or (Test-Path "nets\$Name-*.nnue")) {
-    throw "Ya existe una generacion llamada ${Name}: elige otro nombre"
+    throw "A generation called ${Name} already exists: choose another name"
   }
 
   # The folder is not in the repository, and datagen does not create it.
   New-Item -ItemType Directory -Force data | Out-Null
 
   $seed = Get-Random -Maximum 1000000
-  Write-Host "== 1/3 Generando datos durante $Minutes minutos con $CurrentNet"
+  Write-Host "== 1/3 Generating data for $Minutes minutes with $CurrentNet"
   & "$bin\datagen.exe" --out "data\$Name.bin" --threads $Threads --nodes $Nodes `
     --seed $seed --minutes $Minutes --net $CurrentNet
-  if ($LASTEXITCODE -ne 0) { throw "datagen fallo" }
+  if ($LASTEXITCODE -ne 0) { throw "datagen failed" }
 
-  Write-Host "== 2/3 Entrenando con todos los datos de data\"
+  Write-Host "== 2/3 Training with all the data in data\"
   $dataArgs = Get-ChildItem data\*.bin | ForEach-Object { "--data"; $_.FullName }
   & "$bin\train.exe" @dataArgs --out "nets\$Name" --epochs $Epochs --threads $Threads `
     --batch $Batch --wdl $Wdl --scale $Scale --seed $seed
-  if ($LASTEXITCODE -ne 0) { throw "train fallo" }
+  if ($LASTEXITCODE -ne 0) { throw "train failed" }
 
   $candidate = "nets\$Name-$Epochs.nnue"
-  Write-Host "== 3/3 Enfrentando $candidate contra $CurrentNet"
+  Write-Host "== 3/3 Playing $candidate against $CurrentNet"
   & "$bin\match.exe" --engine1 "$bin\ayano.exe" --engine2 "$bin\ayano.exe" `
     --opt1 "EvalFile=$candidate" --opt2 "EvalFile=$CurrentNet" `
     --games $MatchGames --concurrency 5 --tc 8+0.08 --sprt 0 10 --seed $seed
-  if ($LASTEXITCODE -ne 0) { throw "match fallo: el resultado no es valido" }
+  if ($LASTEXITCODE -ne 0) { throw "match failed: the result is not valid" }
 }
 finally {
   Pop-Location

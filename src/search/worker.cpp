@@ -357,7 +357,7 @@ Value Worker::evaluate(int ply) {
 #ifdef AYANO_VERIFY_NNUE
     // Diagnostic: the incremental path must always match the recomputation.
     if (value != nnue::evaluate_from_scratch(*network, pos)) {
-      std::cerr << "NNUE desincronizada en ply " << ply << ": " << pos.fen() << std::endl;
+      std::cerr << "NNUE out of sync at ply " << ply << ": " << pos.fen() << std::endl;
       std::abort();
     }
 #endif

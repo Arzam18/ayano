@@ -36,6 +36,6 @@ int main(int argc, char** argv) {
     ++executed;
   }
 
-  std::cout << executed << " tests, " << testfw::failure_count() << " fallos\n";
+  std::cout << executed << " tests, " << testfw::failure_count() << " failures\n";
   return testfw::failure_count() == 0 ? 0 : 1;
 }

@@ -9,11 +9,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # The C++ runtime goes inside the executable: it starts on PCs without Visual C++ installed.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-option(AYANO_NATIVE "Usar AVX2 + BMI2/PEXT (CPUs modernas)" ON)
-option(AYANO_PEXT "Usar PEXT para las piezas deslizantes (lento en AMD Zen 1 y 2)" ON)
-option(AYANO_TUNE "Exponer los parametros de busqueda como opciones UCI" OFF)
-set(AYANO_PGO "OFF" CACHE STRING "Optimizacion guiada por perfil: OFF, GENERATE o USE")
-set(AYANO_HIDDEN 1024 CACHE STRING "Neuronas de la capa oculta; la red integrada exige 1024")
+option(AYANO_NATIVE "Use AVX2 + BMI2/PEXT (modern CPUs)" ON)
+option(AYANO_PEXT "Use PEXT for the sliding pieces (slow on AMD Zen 1 and 2)" ON)
+option(AYANO_TUNE "Expose the search parameters as UCI options" OFF)
+set(AYANO_PGO "OFF" CACHE STRING "Profile-guided optimization: OFF, GENERATE or USE")
+set(AYANO_HIDDEN 1024 CACHE STRING "Hidden layer neurons; the embedded network requires 1024")
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
@@ -72,12 +72,12 @@ if(EXISTS ${AYANO_NET} AND AYANO_HIDDEN EQUAL 1024)
     OUTPUT ${AYANO_NET_CPP}
     COMMAND embed_net ${AYANO_NET} ${AYANO_NET_CPP}
     DEPENDS embed_net ${AYANO_NET}
-    COMMENT "Integrando la red NNUE")
+    COMMENT "Embedding the NNUE network")
   target_sources(ayano_lib PRIVATE ${AYANO_NET_CPP})
   target_compile_definitions(ayano_lib PRIVATE AYANO_HAS_EMBEDDED_NET)
 else()
-  message(WARNING "Sin red integrada: el motor usara la evaluacion clasica salvo que se "
-                  "cargue una con EvalFile (AYANO_HIDDEN=${AYANO_HIDDEN}).")
+  message(WARNING "No embedded network: the engine will use the classical evaluation unless "
+                  "one is loaded with EvalFile (AYANO_HIDDEN=${AYANO_HIDDEN}).")
 endif()
 
 # --- UCI engine

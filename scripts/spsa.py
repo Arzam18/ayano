@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 PARAMS_FILE = pathlib.Path(__file__).resolve().parent.parent / 'src' / 'search' / 'params.h'
 PARAM_LINE = re.compile(r'X\((k\w+), (-?\d+), (-?\d+), (-?\d+)\)')
-RESULT_LINE = re.compile(r'Partidas \d+ \| \+(\d+) =(\d+) -(\d+)')
+RESULT_LINE = re.compile(r'Games \d+ \| \+(\d+) =(\d+) -(\d+)')
 
 MIN_RANGE = 20  # with a smaller range, a step does not even change the integer
 FINAL_STEP_DIVISOR = 20  # the final shift is this fraction of the range
@@ -82,7 +82,7 @@ def play(args: argparse.Namespace, options1: str, options2: str, seed: int) -> t
     run = subprocess.run(command, capture_output=True, text=True, errors='replace', check=False)
     results = RESULT_LINE.findall(run.stdout)
     if run.returncode != 0 or not results:
-        raise RuntimeError(f'match fallo con codigo {run.returncode}:\n{run.stdout[-800:]}'
+        raise RuntimeError(f'match failed with code {run.returncode}:\n{run.stdout[-800:]}'
                            f'\n{run.stderr[-800:]}')
     wins, draws, losses = results[-1]
     return int(wins), int(draws), int(losses)
@@ -105,7 +105,7 @@ class Tuner:
                     'values': {param.name: float(param.default) for param in self.params}}
         state = json.loads(path.read_text(encoding='utf-8'))
         if set(state.get('values', {})) != {param.name for param in self.params}:
-            raise ValueError(f'{path} no tiene los mismos parametros que {PARAMS_FILE}')
+            raise ValueError(f'{path} does not have the same parameters as {PARAMS_FILE}')
         return state
 
     def save_state(self) -> None:
@@ -175,7 +175,7 @@ class Tuner:
                 worker.join()
         except KeyboardInterrupt:
             with self.lock:
-                self.failure = 'Interrumpido: se guarda el progreso'
+                self.failure = 'Interrupted: the progress is saved'
             for worker in workers:
                 worker.join()
 
@@ -198,22 +198,22 @@ class Tuner:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description='Ajuste de parametros de la busqueda con SPSA')
-    parser.add_argument('--engine', required=True, help='motor compilado con AYANO_TUNE')
-    parser.add_argument('--match', required=True, help='herramienta match')
-    parser.add_argument('--state', required=True, help='archivo JSON con el progreso')
+    parser = argparse.ArgumentParser(description='Tunes the search parameters with SPSA')
+    parser.add_argument('--engine', required=True, help='engine built with AYANO_TUNE')
+    parser.add_argument('--match', required=True, help='match tool')
+    parser.add_argument('--state', required=True, help='JSON file with the progress')
     parser.add_argument('--iterations', type=int, required=True)
-    parser.add_argument('--games', type=int, default=8, help='partidas por iteracion, pares')
-    parser.add_argument('--nodes', type=int, default=30000, help='nodos por jugada')
-    parser.add_argument('--workers', type=int, default=3, help='matches a la vez')
+    parser.add_argument('--games', type=int, default=8, help='games per iteration, an even number')
+    parser.add_argument('--nodes', type=int, default=30000, help='nodes per move')
+    parser.add_argument('--workers', type=int, default=3, help='matches at a time')
     parser.add_argument('--seed', type=int, default=1)
     args = parser.parse_args()
     args.engine = str(pathlib.Path(args.engine).resolve())
     args.match = str(pathlib.Path(args.match).resolve())
     if args.iterations < 1 or args.workers < 1 or args.nodes < 1:
-        parser.error('--iterations, --workers y --nodes deben ser positivos')
+        parser.error('--iterations, --workers and --nodes must be positive')
     if args.games < 2 or args.games % 2:
-        parser.error('--games debe ser par: cada apertura se juega con los dos colores')
+        parser.error('--games must be even: each opening is played with both colors')
     return args
 
 
@@ -221,9 +221,9 @@ def main() -> int:
     args = parse_args()
     params = load_params()
     if not params:
-        print(f'No hay parametros en {PARAMS_FILE}', file=sys.stderr)
+        print(f'There are no parameters in {PARAMS_FILE}', file=sys.stderr)
         return 1
-    print(f'{len(params)} parametros, {args.iterations} iteraciones de {args.games} partidas',
+    print(f'{len(params)} parameters, {args.iterations} iterations of {args.games} games',
           flush=True)
     try:
         tuner = Tuner(args, params)

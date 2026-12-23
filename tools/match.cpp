@@ -7,7 +7,7 @@
 // cancel out the advantage of the opening. With --nodes2 engine 2 gets a different number of
 // nodes: that way a slower engine is compared at equal time without depending on the load.
 #ifndef _WIN32
-#error "match.cpp usa la API de procesos de Windows"
+#error "match.cpp uses the Windows process API"
 #endif
 
 #define NOMINMAX
@@ -280,7 +280,7 @@ bool initialize_engine(EngineProcess& engine, const std::string& options) {
   for (const std::string& option : split(options, ';')) {
     const std::size_t equals = option.find('=');
     if (equals == std::string::npos) {
-      std::cout << "ERROR: opcion sin valor: " << option << std::endl;
+      std::cout << "ERROR: option without a value: " << option << std::endl;
       return false;
     }
     engine.send("setoption name " + option.substr(0, equals) + " value " +
@@ -288,7 +288,7 @@ bool initialize_engine(EngineProcess& engine, const std::string& options) {
   }
   engine.send("isready");
   const bool ready = engine.wait_for("readyok", 30000, &error);
-  if (!error.empty()) std::cout << "ERROR del motor: " << error << std::endl;
+  if (!error.empty()) std::cout << "ERROR from the engine: " << error << std::endl;
   return ready && error.empty();
 }
 
@@ -395,11 +395,11 @@ Outcome win_for(Color c) { return c == WHITE ? Outcome::WhiteWins : Outcome::Bla
 std::optional<GameRecord> check_rules(const Position& pos, const std::vector<Key>& keys) {
   if (legal_moves(pos).empty()) {
     if (pos.in_check()) return finish(win_for(~pos.side_to_move()), "mate");
-    return finish(Outcome::Draw, "ahogado");
+    return finish(Outcome::Draw, "stalemate");
   }
-  if (pos.rule50() >= 100) return finish(Outcome::Draw, "50 jugadas");
-  if (pos.is_insufficient_material()) return finish(Outcome::Draw, "material insuficiente");
-  if (is_threefold(keys, pos.key(), pos.rule50())) return finish(Outcome::Draw, "repeticion");
+  if (pos.rule50() >= 100) return finish(Outcome::Draw, "50-move rule");
+  if (pos.is_insufficient_material()) return finish(Outcome::Draw, "insufficient material");
+  if (is_threefold(keys, pos.key(), pos.rule50())) return finish(Outcome::Draw, "repetition");
   return std::nullopt;
 }
 
@@ -429,8 +429,8 @@ Reply ask_engine(EngineProcess& engine, const std::string& history, const Config
 GameRecord fault(Color us, const std::string& what, const Reply& reply, std::int64_t left_ms,
                  const std::string& history) {
   std::ostringstream text;
-  text << what << " | juegan " << (us == WHITE ? "blancas" : "negras") << " | quedaban " << left_ms
-       << " ms | gasto " << reply.spent_ms << " ms | " << history;
+  text << what << " | to move: " << (us == WHITE ? "white" : "black") << " | had " << left_ms
+       << " ms | spent " << reply.spent_ms << " ms | " << history;
   return finish(win_for(~us), text.str(), true);
 }
 
@@ -445,11 +445,11 @@ class Adjudicator {
       win_streak_ = 0;
     }
     if (std::abs(win_streak_) >= kWinAdjudicationPlies) {
-      return finish(win_streak_ > 0 ? Outcome::WhiteWins : Outcome::BlackWins, "adjudicada");
+      return finish(win_streak_ > 0 ? Outcome::WhiteWins : Outcome::BlackWins, "adjudicated");
     }
     draw_streak_ = std::abs(white_score) <= kDrawAdjudicationScore ? draw_streak_ + 1 : 0;
     if (ply >= kDrawAdjudicationMinPly && draw_streak_ >= kDrawAdjudicationPlies) {
-      return finish(Outcome::Draw, "adjudicada");
+      return finish(Outcome::Draw, "adjudicated");
     }
     return std::nullopt;
   }
@@ -496,7 +496,7 @@ GameRecord play_game(EngineProcess& white, EngineProcess& black, const Opening& 
   for (const Move m : opening.moves) game.play(m);
 
   if (!start_new_game(white, black)) {
-    return invalidate(finish(Outcome::Draw, "un motor no responde a isready", true));
+    return invalidate(finish(Outcome::Draw, "an engine does not answer isready", true));
   }
 
   Clock clock{{config.base_ms, config.base_ms}};
@@ -510,12 +510,12 @@ GameRecord play_game(EngineProcess& white, EngineProcess& black, const Opening& 
     const Reply reply = ask_engine(engine, game.history, config, clock, us, nodes[us]);
 
     if (reply.text.empty()) {
-      const char* what = engine.has_exited() ? "motor caido" : "sin respuesta";
+      const char* what = engine.has_exited() ? "engine crashed" : "no response";
       return invalidate(fault(us, what, reply, left_ms, game.history));
     }
     if (config.nodes == 0) {
       if (reply.spent_ms > left_ms) {
-        return fault(us, "tiempo agotado", reply, left_ms, game.history);
+        return fault(us, "out of time", reply, left_ms, game.history);
       }
       note_margin(totals, left_ms, reply.spent_ms);
       clock.remaining_ms[us] += config.increment_ms - reply.spent_ms;
@@ -523,7 +523,7 @@ GameRecord play_game(EngineProcess& white, EngineProcess& black, const Opening& 
 
     const Move m = parse_uci_move(game.pos, reply.text);
     if (m == Move::none()) {
-      return invalidate(fault(us, "jugada ilegal " + reply.text, reply, left_ms, game.history));
+      return invalidate(fault(us, "illegal move " + reply.text, reply, left_ms, game.history));
     }
 
     if (reply.score) {
@@ -533,20 +533,20 @@ GameRecord play_game(EngineProcess& white, EngineProcess& black, const Opening& 
 
     game.play(m);
   }
-  return finish(Outcome::Draw, "limite de jugadas");
+  return finish(Outcome::Draw, "move limit");
 }
 
 void report_progress(Totals& totals, const Config& config) {
   const int played = totals.wins + totals.losses + totals.draws;
   const Stats stats = compute_stats(totals.wins, totals.losses, totals.draws, config.elo0,
                                     config.elo1);
-  std::cout << "Partidas " << played << " | +" << totals.wins << " =" << totals.draws << " -"
+  std::cout << "Games " << played << " | +" << totals.wins << " =" << totals.draws << " -"
             << totals.losses << " | Elo " << std::fixed << std::setprecision(1) << stats.elo
             << " +/- " << stats.margin;
   if (config.use_sprt) {
     std::cout << " | LLR " << std::setprecision(2) << stats.llr;
   }
-  if (totals.anomalies) std::cout << " | anomalias " << totals.anomalies;
+  if (totals.anomalies) std::cout << " | anomalies " << totals.anomalies;
   std::cout << std::endl;
 }
 
@@ -555,7 +555,7 @@ void record_game(Totals& totals, const Config& config, const GameRecord& record,
   const std::lock_guard<std::mutex> lock(totals.mutex);
   if (record.anomaly) {
     ++totals.anomalies;
-    std::cout << "AVISO (motor 1 con " << (engine1_is_white ? "blancas" : "negras")
+    std::cout << "WARNING (engine 1 playing " << (engine1_is_white ? "white" : "black")
               << "): " << record.reason << std::endl;
   }
   if (record.invalid) {
@@ -579,7 +579,7 @@ void record_game(Totals& totals, const Config& config, const GameRecord& record,
     const Stats stats = compute_stats(totals.wins, totals.losses, totals.draws, config.elo0,
                                       config.elo1);
     if (stats.llr >= upper || stats.llr <= lower) {
-      std::cout << "SPRT terminado: " << (stats.llr >= upper ? "H1 aceptada" : "H0 aceptada")
+      std::cout << "SPRT finished: " << (stats.llr >= upper ? "H1 accepted" : "H0 accepted")
                 << std::endl;
       totals.stop = true;
     }
@@ -590,7 +590,7 @@ void run_worker(const Config& config, const std::vector<Opening>& openings, Tota
   EngineProcess first(config.engine1);
   EngineProcess second(config.engine2);
   if (!initialize_engine(first, config.options1) || !initialize_engine(second, config.options2)) {
-    std::cout << "ERROR: no se pudo iniciar un motor" << std::endl;
+    std::cout << "ERROR: could not start an engine" << std::endl;
     totals.failed = true;
     totals.stop = true;
     return;
@@ -642,7 +642,7 @@ bool parse_args(int argc, char** argv, Config& config) {
     else if (name == "--tc") {
       if (!parse_time_control(value, config)) return false;
     } else {
-      std::cerr << "Opcion desconocida: " << name << "\n";
+      std::cerr << "Unknown option: " << name << "\n";
       return false;
     }
   }
@@ -657,20 +657,20 @@ int main(int argc, char** argv) {
   Config config;
   try {
     if (!parse_args(argc, argv, config)) {
-      std::cerr << "Uso: match --engine1 a --engine2 b --games N --concurrency N --tc 8+0.08 "
+      std::cerr << "Usage: match --engine1 a --engine2 b --games N --concurrency N --tc 8+0.08 "
                    "[--opt1 a=b;c=d] [--opt2 ...] [--nodes N [--nodes2 N]] [--sprt elo0 elo1] "
                    "[--seed N]\n";
       return 1;
     }
   } catch (const std::exception& error) {
-    std::cerr << "Argumento invalido: " << error.what() << "\n";
+    std::cerr << "Invalid argument: " << error.what() << "\n";
     return 1;
   }
 
   attacks::init();
   zobrist::init();
 
-  std::cout << "Generando aperturas..." << std::endl;
+  std::cout << "Generating openings..." << std::endl;
   const std::vector<Opening> openings = generate_openings((config.games + 1) / 2, config.seed);
 
   Totals totals;
@@ -681,11 +681,11 @@ int main(int argc, char** argv) {
   for (std::thread& worker : workers) worker.join();
 
   const int played = totals.wins + totals.losses + totals.draws;
-  std::cout << "--- Resultado final ---" << std::endl;
+  std::cout << "--- Final result ---" << std::endl;
   if (played > 0) report_progress(totals, config);
   if (totals.min_margin_ms != kNoMargin) {
-    std::cout << "Margen minimo de reloj: " << totals.min_margin_ms << " ms (quedaban "
-              << totals.left_at_min_margin_ms << " ms)" << std::endl;
+    std::cout << "Minimum clock margin: " << totals.min_margin_ms << " ms (with "
+              << totals.left_at_min_margin_ms << " ms left)" << std::endl;
   }
   return played > 0 && !totals.failed ? 0 : 1;
 }

@@ -217,7 +217,7 @@ bool parse_args(int argc, char** argv, Config& config) {
     else if (name == "--games") config.max_games = std::stoull(value);
     else if (name == "--minutes") config.minutes = std::stoi(value);
     else {
-      std::cerr << "Opcion desconocida: " << name << "\n";
+      std::cerr << "Unknown option: " << name << "\n";
       return false;
     }
   }
@@ -226,7 +226,7 @@ bool parse_args(int argc, char** argv, Config& config) {
 
 void report(const Progress& progress, std::int64_t seconds) {
   const std::uint64_t positions = progress.positions.load();
-  std::cout << seconds << " s | partidas " << progress.games.load() << " | posiciones " << positions
+  std::cout << seconds << " s | games " << progress.games.load() << " | positions " << positions
             << " (" << positions / std::uint64_t(std::max<std::int64_t>(seconds, 1)) << "/s)"
             << " | +" << progress.white_wins.load() << " =" << progress.draws.load() << " -"
             << progress.black_wins.load() << std::endl;
@@ -238,12 +238,12 @@ int main(int argc, char** argv) {
   Config config;
   try {
     if (!parse_args(argc, argv, config)) {
-      std::cerr << "Uso: datagen --out archivo --threads N --nodes N --seed N "
-                   "[--games N] [--minutes M] [--net red]\n";
+      std::cerr << "Usage: datagen --out file --threads N --nodes N --seed N "
+                   "[--games N] [--minutes M] [--net network]\n";
       return 1;
     }
   } catch (const std::exception& error) {
-    std::cerr << "Argumento invalido: " << error.what() << "\n";
+    std::cerr << "Invalid argument: " << error.what() << "\n";
     return 1;
   }
 
@@ -265,7 +265,7 @@ int main(int argc, char** argv) {
 
   SharedWriter writer(config.out_path);
   if (!writer.ok()) {
-    std::cerr << "No se pudo abrir " << config.out_path << "\n";
+    std::cerr << "Could not open " << config.out_path << "\n";
     return 1;
   }
 

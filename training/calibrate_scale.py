@@ -24,12 +24,13 @@ def evals(engine: str, fens: list[str], options: Sequence[tuple[str, str]] = ())
     lines.append('quit')
     result = subprocess.run([engine], input='\n'.join(lines) + '\n', capture_output=True,
                             text=True, timeout=300, check=True)
-    if options and 'red cargada' not in result.stdout:
-        sys.exit('el motor no cargo la red: compararia su red integrada consigo misma')
+    if options and 'network loaded' not in result.stdout:
+        sys.exit('network not loaded: this would compare the embedded network with itself')
+    # Engines up to 0.11.0 print it in Spanish, and the previous engine may be one of them.
     values = [int(line.split(':')[1].split()[0]) for line in result.stdout.splitlines()
-              if line.startswith('Evaluacion')]
+              if line.startswith(('Evaluation', 'Evaluacion'))]
     if len(values) != len(fens):
-        sys.exit(f'{len(values)} evaluaciones para {len(fens)} posiciones')
+        sys.exit(f'{len(values)} evaluations for {len(fens)} positions')
     return values
 
 
@@ -51,9 +52,9 @@ def main() -> None:
     mean_old = st.mean(a for a, _ in pairs)
     mean_new = st.mean(b for _, b in pairs)
     covariance = sum((a - mean_old) * (b - mean_new) for a, b in pairs) / len(pairs)
-    print(f'{len(pairs)} posiciones; correlacion {covariance / (spread_old * spread_new):.3f}')
-    print(f'desviacion anterior {spread_old:.0f} nueva {spread_new:.0f}; pendiente {slope:.3f}')
-    print(f'escala por pendiente {scale * slope:.0f}; por desviacion '
+    print(f'{len(pairs)} positions; correlation {covariance / (spread_old * spread_new):.3f}')
+    print(f'previous deviation {spread_old:.0f}, new {spread_new:.0f}; slope {slope:.3f}')
+    print(f'scale by slope {scale * slope:.0f}; by deviation '
           f'{scale * spread_old / spread_new:.0f}')
 
 

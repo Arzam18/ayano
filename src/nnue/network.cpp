@@ -73,7 +73,7 @@ bool parse_linear_head(const std::uint8_t* cursor, Network& network, std::string
   // The 16-bit product of SCReLU is only safe with weights in this range.
   const auto out_of_range = [](std::int16_t w) { return w < -kMaxOutputWeight || w > kMaxOutputWeight; };
   if (std::any_of(network.output_weights.begin(), network.output_weights.end(), out_of_range)) {
-    return fail(error, "la red tiene pesos de salida fuera de rango");
+    return fail(error, "the network has output weights out of range");
   }
   return true;
 }
@@ -89,7 +89,7 @@ bool parse_deep_head(const std::uint8_t* cursor, Network& network, std::string* 
   if (!all_bounded(network.l1_bias) || !all_bounded(network.l2_weights) ||
       !all_bounded(network.l2_bias) || !all_bounded(network.l3_weights) ||
       !all_bounded(network.l3_bias)) {
-    return fail(error, "la red tiene valores no finitos o fuera de rango");
+    return fail(error, "the network has values that are not finite or are out of range");
   }
   return true;
 }
@@ -99,7 +99,7 @@ bool parse_deep_head(const std::uint8_t* cursor, Network& network, std::string* 
 const Network* active_network() { return loaded_network.get(); }
 
 bool parse_network(std::span<const std::uint8_t> bytes, Network& network, std::string* error) {
-  if (bytes.size() < sizeof(Header)) return fail(error, "tamano de red incorrecto");
+  if (bytes.size() < sizeof(Header)) return fail(error, "wrong network size");
 
   Header header{};
   std::memcpy(&header, bytes.data(), sizeof(header));
@@ -107,17 +107,17 @@ bool parse_network(std::span<const std::uint8_t> bytes, Network& network, std::s
   if (header.magic == kMagicDeep) {
     head = Head::Deep;
   } else if (header.magic != kMagicLinear) {
-    return fail(error, "el archivo no es una red de Ayano");
+    return fail(error, "the file is not an Ayano network");
   }
   if (bytes.size() != (head == Head::Deep ? kDeepFileSize : kLinearFileSize)) {
-    return fail(error, "tamano de red incorrecto");
+    return fail(error, "wrong network size");
   }
   if (header.features != kFeatures || header.hidden != kHidden ||
       header.buckets != kOutputBuckets) {
-    return fail(error, "la red tiene otra arquitectura");
+    return fail(error, "wrong network architecture");
   }
   if (header.eval_scale < 1 || header.eval_scale > kMaxEvalScale) {
-    return fail(error, "escala de evaluacion invalida");
+    return fail(error, "invalid evaluation scale");
   }
 
   const std::uint8_t* cursor = bytes.data() + sizeof(Header);
@@ -125,7 +125,7 @@ bool parse_network(std::span<const std::uint8_t> bytes, Network& network, std::s
     DeepSizes sizes{};
     std::memcpy(&sizes, cursor, sizeof(sizes));
     cursor += sizeof(sizes);
-    if (sizes.l1 != kDeepL1 || sizes.l2 != kDeepL2) return fail(error, "la red tiene otra arquitectura");
+    if (sizes.l1 != kDeepL1 || sizes.l2 != kDeepL2) return fail(error, "wrong network architecture");
   }
   network.eval_scale = header.eval_scale;
   network.head = head;
@@ -139,15 +139,15 @@ bool load_network_file(const std::string& path, std::string* error) {
   // The size is checked before allocating memory for the contents.
   std::error_code code;
   const std::uintmax_t size = std::filesystem::file_size(path, code);
-  if (code) return fail(error, "no se pudo abrir " + path);
+  if (code) return fail(error, "could not open " + path);
   if (size != kLinearFileSize && size != kDeepFileSize) {
-    return fail(error, "tamano de red incorrecto: " + path);
+    return fail(error, "wrong network size: " + path);
   }
 
   std::ifstream in(path, std::ios::binary);
   std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
   if (!in.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size()))) {
-    return fail(error, "no se pudo leer " + path);
+    return fail(error, "could not read " + path);
   }
 
   auto network = std::make_unique<Network>();
@@ -158,7 +158,7 @@ bool load_network_file(const std::string& path, std::string* error) {
 
 bool save_network_file(const Network& network, const std::string& path, std::string* error) {
   std::ofstream out(path, std::ios::binary);
-  if (!out) return fail(error, "no se pudo crear " + path);
+  if (!out) return fail(error, "could not create " + path);
   const bool deep = network.head == Head::Deep;
   const Header header{deep ? kMagicDeep : kMagicLinear, kFeatures, kHidden, kOutputBuckets,
                       network.eval_scale};
@@ -181,7 +181,7 @@ bool save_network_file(const Network& network, const std::string& path, std::str
     write_section(network.output_bias, out);
   }
   out.close();  // the last flush can fail too, for example with a full disk
-  return !out.fail() || fail(error, "no se pudo escribir " + path);
+  return !out.fail() || fail(error, "could not write " + path);
 }
 
 bool init(std::string* error) {

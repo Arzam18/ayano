@@ -247,18 +247,18 @@ double TrainingRun::run_epoch(std::span<const PackedPosition> data,
 
 std::optional<std::string> config_error(const TrainConfig& config) {
   if (config.epochs < 1 || config.threads < 1 || config.batch_size == 0) {
-    return "las epocas, los hilos y el tamano de lote deben ser positivos";
+    return "the epochs, the threads and the batch size must be positive";
   }
   const auto is_rate = [](float value) { return std::isfinite(value) && value > 0.0f; };
   if (!is_rate(config.learning_rate) || !is_rate(config.final_learning_rate)) {
-    return "las tasas de aprendizaje deben ser positivas y finitas";
+    return "the learning rates must be positive and finite";
   }
   // Written this way to reject NaN as well, which fails every comparison.
   if (!(config.wdl_weight >= 0.0f && config.wdl_weight <= 1.0f)) {
-    return "el peso del resultado debe estar entre 0 y 1";
+    return "the weight of the result must be between 0 and 1";
   }
   if (config.eval_scale < 1 || config.eval_scale > nnue::kMaxEvalScale) {
-    return "la escala debe estar entre 1 y " + std::to_string(nnue::kMaxEvalScale);
+    return "the scale must be between 1 and " + std::to_string(nnue::kMaxEvalScale);
   }
   return std::nullopt;
 }
@@ -379,7 +379,7 @@ bool train(FloatNetwork& network, std::vector<PackedPosition>& samples, const Tr
   const std::span<const PackedPosition> validation(samples.data(), validation_size);
   const std::span<const PackedPosition> data(samples.data() + validation_size,
                                              samples.size() - validation_size);
-  if (data.size() < config.batch_size) return fail("hay menos posiciones que el tamano de lote");
+  if (data.size() < config.batch_size) return fail("there are fewer positions than the batch size");
 
   std::vector<std::uint32_t> order(data.size());
   std::iota(order.begin(), order.end(), 0U);
@@ -389,7 +389,7 @@ bool train(FloatNetwork& network, std::vector<PackedPosition>& samples, const Tr
     const auto start = std::chrono::steady_clock::now();
     std::shuffle(order.begin(), order.end(), rng);
     const double loss = run.run_epoch(data, order, epoch);
-    if (!std::isfinite(loss)) return fail("la perdida no es finita: el entrenamiento divergio");
+    if (!std::isfinite(loss)) return fail("the loss is not finite: the training diverged");
     const double seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 
@@ -399,8 +399,8 @@ bool train(FloatNetwork& network, std::vector<PackedPosition>& samples, const Tr
       return fail(save_error);
     }
 
-    std::cout << "epoca " << epoch + 1 << "/" << config.epochs << " | perdida " << loss
-              << " | validacion "
+    std::cout << "epoch " << epoch + 1 << "/" << config.epochs << " | loss " << loss
+              << " | validation "
               << mean_loss(network, validation, config.wdl_weight, config.eval_scale) << " | "
               << std::uint64_t(double(data.size()) / seconds) << " pos/s | " << path << std::endl;
   }

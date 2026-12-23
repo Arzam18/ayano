@@ -30,7 +30,7 @@ struct Registrar {
 
 inline void fail(const char* file, int line, const std::string& message) {
   ++failure_count();
-  std::cerr << "  FALLO " << file << ":" << line << ": " << message << "\n";
+  std::cerr << "  FAIL " << file << ":" << line << ": " << message << "\n";
 }
 
 }  // namespace testfw
@@ -56,7 +56,7 @@ inline void fail(const char* file, int line, const std::string& message) {
     const auto expected_value = (expected);                          \
     if (!(actual_value == expected_value)) {                         \
       std::ostringstream stream;                                     \
-      stream << #actual << " = " << actual_value << ", se esperaba " \
+      stream << #actual << " = " << actual_value << ", expected " \
              << expected_value;                                      \
       testfw::fail(__FILE__, __LINE__, stream.str());                \
     }                                                                \

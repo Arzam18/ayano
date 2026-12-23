@@ -13,7 +13,7 @@
     },
     {
       "name": "portable",
-      "displayName": "Portable (sin AVX2 ni PEXT)",
+      "displayName": "Portable (without AVX2 or PEXT)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/portable",
       "cacheVariables": {
@@ -44,7 +44,7 @@
     },
     {
       "name": "tune",
-      "displayName": "Ajuste de parametros por UCI",
+      "displayName": "Parameter tuning through UCI",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/tune",
       "cacheVariables": {
@@ -55,7 +55,7 @@
     },
     {
       "name": "avx2",
-      "displayName": "AVX2 sin PEXT (AMD Zen 1 y 2)",
+      "displayName": "AVX2 without PEXT (AMD Zen 1 and 2)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/avx2",
       "cacheVariables": {

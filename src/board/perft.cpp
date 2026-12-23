@@ -26,7 +26,7 @@ std::uint64_t perft_divide(const Position& pos, int depth) {
     std::cout << entry.move.to_uci() << ": " << nodes << "\n";
     total += nodes;
   }
-  std::cout << "\nNodos: " << total << std::endl;
+  std::cout << "\nNodes: " << total << std::endl;
   return total;
 }
 

@@ -5,7 +5,7 @@ The reference follows the trainer's rules (board relative to the side to move, p
 with neuron i + HIDDEN / 2) and repeats the floating-point layers in float32, in the same order:
 that way the engine must match it to the centipawn.
 Usage: convert_deep_net.py checkpoints/x/quantised.bin output.nnue [scale] [engine]
-With --sintetica instead of the first argument it generates a random network to test the converter.
+With --synthetic instead of the first argument it generates a random network to test the converter.
 """
 import pathlib
 import struct
@@ -171,23 +171,23 @@ def sample_fens():
 def main():
     source, target = sys.argv[1], sys.argv[2]
     scale = int(sys.argv[3]) if len(sys.argv) > 3 else 400
-    sections = synthetic_sections() if source == '--sintetica' else read_sections(source)
+    sections = synthetic_sections() if source == '--synthetic' else read_sections(source)
     for name in ('l1w', 'l1b', 'l2w', 'l3w'):
         values = sections[name]
         print(f'{name}: {float(values.min()):.3f} .. {float(values.max()):.3f}')
-    if source != '--sintetica':
+    if source != '--synthetic':
         fens = sample_fens()
         before = active_groups(sections, fens[1::2])
         sections = permute_pairs(sections, fens[::2])
         after = active_groups(sections, fens[1::2])
-        print(f'grupos de 4 activos por perspectiva: {before:.1f} -> {after:.1f} de {HIDDEN // 8}')
+        print(f'active groups of 4 per perspective: {before:.1f} -> {after:.1f} of {HIDDEN // 8}')
     write_network(sections, target, scale)
     if len(sys.argv) > 4:
         got = engine_evals(sys.argv[4], target, TEST_FENS)
         want = [evaluate(sections, fen, scale) for fen in TEST_FENS]
-        print('motor     ', got)
-        print('referencia', want)
-        print('COINCIDEN' if got == want else 'NO COINCIDEN')
+        print('engine   ', got)
+        print('reference', want)
+        print('MATCH' if got == want else 'NO MATCH')
         return 0 if got == want else 1
     return 0
 

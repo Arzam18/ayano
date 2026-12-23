@@ -149,8 +149,8 @@ def compare(own, foreign, size, make_stream, label, top, keep=None):
             covered += length
             i += length
     runs.sort(key=lambda run: -run[0])
-    print(f'\n== {label}: ventana de {size}, {len(runs)} coincidencias, '
-          f'{100 * covered / max(1, total):.2f} % de {total} propios')
+    print(f'\n== {label}: window of {size}, {len(runs)} matches, '
+          f'{100 * covered / max(1, total):.2f} % of {total} in our code')
     for length, name, first, last, other in runs[:top]:
         print(f'{length:5}  {name}:{first}-{last}  <->  {other}')
 
@@ -160,12 +160,12 @@ def main():
         sys.exit(__doc__)
     own = [item for root in sys.argv[1].split(',') for item in load(root)]
     foreign = [item for root in sys.argv[2:] for item in load(root)]
-    print(f'Propios: {len(own)} archivos. Ajenos: {len(foreign)} archivos, '
+    print(f'Ours: {len(own)} files. Theirs: {len(foreign)} files, '
           f'{sum(len(item[1]) for item in foreign)} tokens.')
-    compare(own, foreign, 24, lambda tokens, lines: (tokens, lines), 'Tokens exactos', 40)
+    compare(own, foreign, 24, lambda tokens, lines: (tokens, lines), 'Exact tokens', 40)
     compare(own, foreign, 60, lambda tokens, lines: (normalized(tokens), lines),
-            'Nombres sustituidos', 25)
-    compare(own, foreign, 8, numbers_with_lines, 'Solo numeros', 30, interesting_numbers)
+            'Names replaced', 25)
+    compare(own, foreign, 8, numbers_with_lines, 'Numbers only', 30, interesting_numbers)
 
 
 main()

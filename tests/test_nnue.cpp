@@ -170,7 +170,7 @@ TEST(cabeza_profunda_es_simetrica_al_invertir_colores) {
 TEST(cabeza_profunda_se_guarda_y_se_carga_igual) {
   const auto original = random_deep_network(8);
   original->eval_scale = 155;
-  const std::string path = "test_red_profunda.nnue";
+  const std::string path = "test_deep_network.nnue";
   std::string error;
   CHECK(save_network_file(*original, path, &error));
   CHECK(load_network_file(path, &error));
@@ -193,7 +193,7 @@ TEST(cabeza_profunda_se_guarda_y_se_carga_igual) {
 
 // A NaN or an outsized weight would give meaningless evaluations or an overflowed integer.
 TEST(cabeza_profunda_con_valores_invalidos_se_rechaza) {
-  const std::string path = "test_red_profunda_invalida.nnue";
+  const std::string path = "test_invalid_deep_network.nnue";
   for (const float bad : {std::nanf(""), 1e30f, -20000.0f}) {
     auto network = random_deep_network(9);
     network->l2_weights[40] = bad;
@@ -363,7 +363,7 @@ TEST(red_rechaza_archivos_corruptos) {
 TEST(red_con_pesos_de_salida_fuera_de_rango_se_rechaza) {
   auto network = random_network(9);
   network->output_weights[17] = 500;
-  const std::string path = "test_red_fuera_de_rango.nnue";
+  const std::string path = "test_out_of_range_network.nnue";
   std::string error;
   CHECK(save_network_file(*network, path, &error));
   CHECK(!load_network_file(path, &error));
@@ -374,7 +374,7 @@ TEST(red_con_pesos_de_salida_fuera_de_rango_se_rechaza) {
 // An invalid scale would produce meaningless evaluations without any other symptom.
 TEST(red_con_escala_fuera_de_rango_se_rechaza) {
   auto network = random_network(9);
-  const std::string path = "test_red_escala.nnue";
+  const std::string path = "test_network_scale.nnue";
   for (const int scale : {0, -200, kMaxEvalScale + 1}) {
     network->eval_scale = scale;
     std::string error;
@@ -387,7 +387,7 @@ TEST(red_con_escala_fuera_de_rango_se_rechaza) {
 
 TEST(red_en_formato_antiguo_se_rechaza) {
   const auto network = random_network(9);
-  const std::string path = "test_red_formato.nnue";
+  const std::string path = "test_network_format.nnue";
   std::string error;
   CHECK(save_network_file(*network, path, &error));
   std::ifstream in(path, std::ios::binary);
@@ -423,19 +423,19 @@ TEST(iniciar_con_la_red_integrada_no_da_error) {
 TEST(guardar_red_en_carpeta_inexistente_da_error) {
   const auto network = random_network(9);
   std::string error;
-  CHECK(!save_network_file(*network, "carpeta_que_no_existe/red.nnue", &error));
+  CHECK(!save_network_file(*network, "folder_that_does_not_exist/network.nnue", &error));
   CHECK(!error.empty());
 }
 
 TEST(archivo_de_red_inexistente_da_error) {
   std::string error;
-  CHECK(!load_network_file("no_existe_esta_red.nnue", &error));
+  CHECK(!load_network_file("this_network_does_not_exist.nnue", &error));
   CHECK(!error.empty());
 }
 
 TEST(red_se_guarda_y_se_carga_igual) {
   const auto original = random_network(5);
-  const std::string path = "test_red_temporal.nnue";
+  const std::string path = "test_temporary_network.nnue";
   std::string error;
   CHECK(save_network_file(*original, path, &error));
   CHECK(load_network_file(path, &error));

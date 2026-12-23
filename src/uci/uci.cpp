@@ -17,7 +17,7 @@ namespace ayano {
 namespace {
 
 constexpr const char* kEngineName = "Ayano 0.11.0";
-constexpr const char* kEngineAuthor = "Jonathan Garcia y Claude";
+constexpr const char* kEngineAuthor = "Jonathan Garcia and Claude";
 constexpr int kMaxHashMb = 65536;
 constexpr int kMaxThreads = 256;
 constexpr int kMaxMultiPv = 256;
@@ -140,11 +140,11 @@ void Uci::handle_position(std::istringstream& args) {
     std::string error;
     pos = Position::from_fen(fen, &error);
     if (!pos) {
-      send_error("FEN invalido: " + error);
+      send_error("invalid FEN: " + error);
       return;
     }
   } else {
-    send_error("se esperaba 'startpos' o 'fen'");
+    send_error("expected 'startpos' or 'fen'");
     return;
   }
 
@@ -152,7 +152,7 @@ void Uci::handle_position(std::istringstream& args) {
   while (args >> token) {
     const Move m = parse_uci_move(*pos, token);
     if (m == Move::none()) {
-      send_error("jugada ilegal: " + token);
+      send_error("illegal move: " + token);
       return;
     }
     keys.push_back(pos->key());
@@ -206,7 +206,7 @@ SearchLimits Uci::parse_limits(std::istringstream& args) {
       if (value) {
         apply_limit(limits, token, *value);
       } else {
-        send_error("valor invalido para " + token);
+        send_error("invalid value for " + token);
         malformed = true;
       }
       ++i;
@@ -231,7 +231,7 @@ void Uci::apply_option(const std::string& name, const std::string& value) {
   const std::string key = to_lower(name);
   const auto read_int = [&](std::int64_t low, std::int64_t high) {
     const auto parsed = parse_int(value, low, high);
-    if (!parsed) send_error("valor fuera de rango para " + name + ": " + value);
+    if (!parsed) send_error("value out of range for " + name + ": " + value);
     return parsed;
   };
 
@@ -249,13 +249,13 @@ void Uci::apply_option(const std::string& name, const std::string& value) {
   if (key == "hash") {
     if (const auto mb = read_int(1, kMaxHashMb)) {
       if (!engine_.set_hash_mb(std::size_t(*mb))) {
-        send_error("no hay memoria para Hash " + value + "; se mantiene el tamano anterior");
+        send_error("not enough memory for Hash " + value + "; keeping the previous size");
       }
     }
   } else if (key == "threads") {
     if (const auto count = read_int(1, kMaxThreads)) {
       if (!engine_.set_threads(int(*count))) {
-        send_error("no hay memoria para " + value + " hilos; se mantienen los anteriores");
+        send_error("not enough memory for " + value + " threads; keeping the previous ones");
       }
     }
   } else if (key == "multipv") {
@@ -271,14 +271,14 @@ void Uci::apply_option(const std::string& name, const std::string& value) {
     std::string error;
     if (nnue::load_network_file(value, &error)) {
       engine_.new_game();  // the hash table and the corrections are from the previous network
-      send("info string red cargada: " + value);
+      send("info string network loaded: " + value);
     } else {
       send_error(error);
     }
   } else if (key == "clear hash") {
     engine_.clear_hash();
   } else if (key != "ponder") {
-    send_error("opcion desconocida: " + name);
+    send_error("unknown option: " + name);
   }
 }
 
@@ -296,7 +296,7 @@ void Uci::handle_perft(std::istringstream& args) {
   args >> text;
   const auto depth = parse_int(text, 1, kMaxPerftDepth);
   if (!depth) {
-    send_error("uso: perft <profundidad 1-12>");
+    send_error("usage: perft <depth 1-12>");
     return;
   }
   const auto start = std::chrono::steady_clock::now();
@@ -304,9 +304,9 @@ void Uci::handle_perft(std::istringstream& args) {
   const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - start)
                            .count();
-  send("Tiempo " + std::to_string(elapsed) + " ms, " +
+  send("Time " + std::to_string(elapsed) + " ms, " +
        std::to_string(nodes * 1000 / std::uint64_t(std::max<std::int64_t>(elapsed, 1))) +
-       " nodos/s");
+       " nodes/s");
 }
 
 void Uci::handle_bench(std::istringstream& args) {
@@ -316,7 +316,7 @@ void Uci::handle_bench(std::istringstream& args) {
   if (args >> text) {
     const auto parsed = parse_int(text, 1, 40);
     if (!parsed) {
-      send_error("uso: bench <profundidad 1-40>");
+      send_error("usage: bench <depth 1-40>");
       return;
     }
     depth = int(*parsed);
@@ -324,14 +324,14 @@ void Uci::handle_bench(std::istringstream& args) {
   in_bench_ = true;
   const BenchResult result = run_bench(engine_, depth);
   in_bench_ = false;
-  send("Nodos: " + std::to_string(result.nodes) + "\nNPS: " + std::to_string(result.nps()) +
-       "\nTiempo: " + std::to_string(result.time_ms) + " ms");
+  send("Nodes: " + std::to_string(result.nodes) + "\nNPS: " + std::to_string(result.nps()) +
+       "\nTime: " + std::to_string(result.time_ms) + " ms");
 }
 
 void Uci::handle_eval() {
   stop_search();
   const Value value = engine_.evaluate(position_);
-  send("Evaluacion (bando con turno): " + std::to_string(value) + " cp");
+  send("Evaluation (side to move): " + std::to_string(value) + " cp");
 }
 
 void Uci::show_board() {
@@ -346,7 +346,7 @@ void Uci::show_board() {
     out << " | " << rank + 1 << "\n";
   }
   out << " +---+---+---+---+---+---+---+---+\n   a   b   c   d   e   f   g   h\n\n"
-      << "Fen: " << position_.fen() << "\nClave: " << std::hex << position_.key() << std::dec;
+      << "Fen: " << position_.fen() << "\nKey: " << std::hex << position_.key() << std::dec;
   send(out.str());
 }
 
@@ -375,7 +375,7 @@ bool Uci::execute(const std::string& line) {
   else if (command == "bench") handle_bench(args);
   else if (command == "eval") handle_eval();
   else if (command == "d") show_board();
-  else send_error("comando desconocido: " + command);
+  else send_error("unknown command: " + command);
   return true;
 }
 

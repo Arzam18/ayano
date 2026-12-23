@@ -46,8 +46,8 @@ struct Metrics {
 
   void print(const std::string& name) const {
     std::cout << std::left << std::setw(28) << name << std::fixed << std::setprecision(5)
-              << " vs resultado " << result_error / double(count) << " | vs busqueda "
-              << score_error / double(count) << " | dif media " << std::setprecision(1)
+              << " vs result " << result_error / double(count) << " | vs search "
+              << score_error / double(count) << " | mean diff " << std::setprecision(1)
               << absolute_cp / double(count) << " cp" << std::endl;
   }
 };
@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
     else if (name == "--samples") samples = std::stoull(value);
   }
   if (data_path.empty()) {
-    std::cerr << "Uso: netcheck --data archivo [--net red]... [--samples N]\n";
+    std::cerr << "Usage: netcheck --data file [--net network]... [--samples N]\n";
     return 1;
   }
 
@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
   const std::uint64_t total =
       std::filesystem::file_size(data_path, code) / sizeof(nnue::PackedPosition);
   if (code || total == 0) {
-    std::cerr << "No se pudo leer " << data_path << "\n";
+    std::cerr << "Could not read " << data_path << "\n";
     return 1;
   }
 
@@ -96,13 +96,13 @@ int main(int argc, char** argv) {
     sample.push_back(record);
     positions.push_back(*pos);
   }
-  std::cout << "Posiciones analizadas: " << sample.size() << "\n";
+  std::cout << "Positions analyzed: " << sample.size() << "\n";
 
   Metrics classical_metrics;
   for (std::size_t i = 0; i < sample.size(); ++i) {
     classical_metrics.add(classical::evaluate(positions[i]), sample[i]);
   }
-  classical_metrics.print("clasica");
+  classical_metrics.print("classical");
 
   for (const std::string& path : nets) {
     std::string error;

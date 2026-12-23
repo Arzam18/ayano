@@ -4,7 +4,7 @@ name: ARM64
 
 on:
   push:
-    branches: [main, arm64-support]
+    branches: [main, arm64-support, english-code]
   pull_request:
   workflow_dispatch:
 
@@ -37,7 +37,7 @@ jobs:
         id: bench
         run: |
           ./ayano bench 13 | tee bench.txt
-          echo "nodes=$(awk '/^Nodos:/ {print $2}' bench.txt)" >> "$GITHUB_OUTPUT"
+          echo "nodes=$(awk '/^Nodes:/ {print $2}' bench.txt)" >> "$GITHUB_OUTPUT"
 
   linux-glibc:
     name: Linux ARM64, glibc
@@ -55,7 +55,7 @@ jobs:
         id: bench
         run: |
           ./ayano bench 13 | tee bench.txt
-          echo "nodes=$(awk '/^Nodos:/ {print $2}' bench.txt)" >> "$GITHUB_OUTPUT"
+          echo "nodes=$(awk '/^Nodes:/ {print $2}' bench.txt)" >> "$GITHUB_OUTPUT"
 
   # Alpine uses musl. Docker is called directly because JavaScript actions, such as checkout, do
   # not work inside an Alpine container on ARM64.
@@ -79,7 +79,7 @@ jobs:
         run: |
           test "$(readelf -lW ayano | grep -c INTERP)" = 0
           ./ayano bench 13 | tee bench.txt
-          echo "nodes=$(awk '/^Nodos:/ {print $2}' bench.txt)" >> "$GITHUB_OUTPUT"
+          echo "nodes=$(awk '/^Nodes:/ {print $2}' bench.txt)" >> "$GITHUB_OUTPUT"
       # Endgames that crashed with a 128 KB stack, which is what musl gives each thread. `bench`
       # does not catch it: it searches on the main thread, which has its own.
       - name: Deep endgame searches
@@ -165,7 +165,7 @@ jobs:
         id: bench
         run: |
           ./ayano-static bench 13 | tee bench.txt
-          echo "nodes=$(awk '/^Nodos:/ {print $2}' bench.txt)" >> "$GITHUB_OUTPUT"
+          echo "nodes=$(awk '/^Nodes:/ {print $2}' bench.txt)" >> "$GITHUB_OUTPUT"
 
   same-nodes:
     name: Every build searches the same nodes
