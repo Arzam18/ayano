@@ -17,6 +17,10 @@ build\release\ayano_tests.exe --slow
 `--slow` adds the full perft suite, about 800 million nodes. On Linux, `make test` builds and runs
 the tests.
 
+The [ARM64 workflow](../.github/workflows/arm64.yml) runs them on GitHub's machines for each push to
+`main`: on ARM64 Linux with glibc and with musl, and with Android's C library. It also checks that
+`bench` searches the same nodes there as on x86-64.
+
 The AddressSanitizer build (`scripts\build.cmd asan`) needs the Visual Studio environment to find
 its library:
 

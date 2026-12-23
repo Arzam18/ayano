@@ -200,6 +200,17 @@ It accepts `ARCH=avx2` and `ARCH=portable`, the same builds as in the table, and
 binary that works on other distributions. `make test` builds and runs the tests. It has been tested
 with g++ 15 on WSL.
 
+On 64-bit ARM Linux the command is the same, because `make` detects the processor. For Android 7 or
+later, build on an x86-64 Linux PC with the [NDK](https://developer.android.com/ndk/downloads):
+
+```sh
+make -j4 ARCH=arm64 HOSTCXX=g++ EXE=ayano-android \
+  CXX=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang++ \
+  LDFLAGS="-static-libstdc++ -Wl,-z,max-page-size=16384"
+```
+
+Each change is tested on GitHub's ARM64 machines, but not yet on a phone.
+
 Tests, tools and network training are covered in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## UCI options

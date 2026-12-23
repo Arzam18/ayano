@@ -51,6 +51,9 @@ All threads run the same iterative search and share only the transposition table
 they vote for the best move by depth and score. With a real clock, 4 threads beat 1 thread by
 +151 ± 53 Elo.
 
+On Linux and Android each search thread asks for an 8 MB stack. By default musl gives 128 KB and
+Android a bit less than 1 MB. With a limit of 128 KB, the engine crashed in endgames.
+
 ### Time management on a low clock
 
 Each move has a target, which adjusts to how stable the best move is, and a hard limit that the
@@ -405,6 +408,8 @@ search uses the network.
 | `bench` | A signature that detects unintended changes in the search |
 | `bench` on each build variant | Release, portable, AVX2 without PEXT and PGO search the same nodes |
 | g++ build on Linux | Its three variants pass the tests and search the same nodes as with MSVC |
+| ThreadSanitizer build on Linux | No data races between search threads |
+| ARM64 workflow on GitHub | Linux with glibc and musl, and Android's C library, pass the tests and search the same nodes as x86-64 |
 | `scripts/similarity.py` against 15 engines | Only fragments of a few lines match, 0.5% of the tokens |
 | `match` with SPRT | Each improvement is confirmed by playing, not by intuition |
 | `match` against engines from the CCRL Blitz list | Places the engine on an external scale |
