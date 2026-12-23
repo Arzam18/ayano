@@ -25,7 +25,8 @@ from dataclasses import dataclass
 
 PARAMS_FILE = pathlib.Path(__file__).resolve().parent.parent / 'src' / 'search' / 'params.h'
 PARAM_LINE = re.compile(r'X\((k\w+), (-?\d+), (-?\d+), (-?\d+)\)')
-RESULT_LINE = re.compile(r'Games \d+ \| \+(\d+) =(\d+) -(\d+)')
+# Builds of match up to 0.11.0 print it in Spanish.
+RESULT_LINE = re.compile(r'(?:Games|Partidas) \d+ \| \+(\d+) =(\d+) -(\d+)')
 
 MIN_RANGE = 20  # with a smaller range, a step does not even change the integer
 FINAL_STEP_DIVISOR = 20  # the final shift is this fraction of the range
