@@ -116,7 +116,7 @@ struct Frame {
 }  // namespace
 
 // The SIMD path of the deep head must give exactly the same as the direct computation.
-TEST(cabeza_profunda_coincide_con_el_calculo_directo) {
+TEST(deep_head_matches_the_direct_computation) {
   const std::vector<std::string> fens = {
       "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1",
@@ -134,7 +134,7 @@ TEST(cabeza_profunda_coincide_con_el_calculo_directo) {
   }
 }
 
-TEST(cabeza_profunda_incremental_coincide_con_recalculo) {
+TEST(incremental_deep_head_matches_recomputation) {
   const auto network = random_deep_network(17);
   std::mt19937 rng(5);
   auto stack = std::make_unique<AccumulatorStack>();
@@ -158,7 +158,7 @@ TEST(cabeza_profunda_incremental_coincide_con_recalculo) {
   }
 }
 
-TEST(cabeza_profunda_es_simetrica_al_invertir_colores) {
+TEST(deep_head_is_symmetric_when_colors_are_swapped) {
   const auto network = random_deep_network(23);
   const auto white = Position::from_fen("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3");
   const auto black = Position::from_fen("rnbqkb1r/pppp1ppp/5n2/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq - 2 3");
@@ -167,7 +167,7 @@ TEST(cabeza_profunda_es_simetrica_al_invertir_colores) {
   CHECK_EQ(evaluate_from_scratch(*network, *white), evaluate_from_scratch(*network, *black));
 }
 
-TEST(cabeza_profunda_se_guarda_y_se_carga_igual) {
+TEST(deep_head_is_saved_and_loaded_unchanged) {
   const auto original = random_deep_network(8);
   original->eval_scale = 155;
   const std::string path = "test_deep_network.nnue";
@@ -192,7 +192,7 @@ TEST(cabeza_profunda_se_guarda_y_se_carga_igual) {
 }
 
 // A NaN or an outsized weight would give meaningless evaluations or an overflowed integer.
-TEST(cabeza_profunda_con_valores_invalidos_se_rechaza) {
+TEST(deep_head_with_invalid_values_is_rejected) {
   const std::string path = "test_invalid_deep_network.nnue";
   for (const float bad : {std::nanf(""), 1e30f, -20000.0f}) {
     auto network = random_deep_network(9);
@@ -207,7 +207,7 @@ TEST(cabeza_profunda_con_valores_invalidos_se_rechaza) {
 
 // If the incremental path and the recomputation differed in a single bit, the network would
 // evaluate differently depending on how the position was reached.
-TEST(acumulador_incremental_coincide_con_recalculo) {
+TEST(incremental_accumulator_matches_recomputation) {
   const auto network = random_network(7);
   const std::vector<std::string> fens = {
       "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
@@ -253,7 +253,7 @@ TEST(acumulador_incremental_coincide_con_recalculo) {
 }
 
 // The cache stores sums of a specific network: after changing networks it must not reuse them.
-TEST(cache_de_acumuladores_no_sobrevive_a_otra_red) {
+TEST(accumulator_cache_does_not_survive_another_network) {
   const auto first = random_network(31);
   const auto second = random_network(32);
   auto stack = std::make_unique<AccumulatorStack>();
@@ -267,7 +267,7 @@ TEST(cache_de_acumuladores_no_sobrevive_a_otra_red) {
   CHECK_EQ(stack->evaluate(*second, 0, get_entry), evaluate_from_scratch(*second, frames[0].pos));
 }
 
-TEST(jugada_nula_conserva_el_acumulador) {
+TEST(null_move_keeps_the_accumulator) {
   const auto network = random_network(11);
   auto stack = std::make_unique<AccumulatorStack>();
   std::vector<Frame> frames(2);
@@ -282,7 +282,7 @@ TEST(jugada_nula_conserva_el_acumulador) {
            evaluate_from_scratch(*network, frames[1].pos));
 }
 
-TEST(la_red_es_simetrica_al_invertir_colores) {
+TEST(network_is_symmetric_when_colors_are_swapped) {
   const auto network = random_network(21);
   const auto white = Position::from_fen("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3");
   const auto black = Position::from_fen("rnbqkb1r/pppp1ppp/5n2/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq - 2 3");
@@ -293,7 +293,7 @@ TEST(la_red_es_simetrica_al_invertir_colores) {
 
 // With the whole layer saturated and the weights at their limit, the sum does not fit in 32 bits.
 // The network file allows these weights, so the evaluation must still be exact.
-TEST(salida_de_la_red_no_desborda_con_pesos_extremos) {
+TEST(network_output_does_not_overflow_with_extreme_weights) {
   auto network = std::make_unique<Network>();
   network->eval_scale = 1;
   network->feature_bias.fill(std::int16_t(kQuantActivation));
@@ -303,7 +303,7 @@ TEST(salida_de_la_red_no_desborda_con_pesos_extremos) {
   }
 }
 
-TEST(indice_de_entrada_refleja_cuando_el_rey_cruza) {
+TEST(feature_index_is_mirrored_when_the_king_crosses) {
   CHECK(!is_mirrored(D1));
   CHECK(is_mirrored(E1));
   // With the king on the kingside, a1 and h1 swap their indices.
@@ -313,7 +313,7 @@ TEST(indice_de_entrada_refleja_cuando_el_rey_cruza) {
 }
 
 // It must match the trainer's layout: otherwise, the network would evaluate another position.
-TEST(cubeta_de_rey_depende_de_su_casilla_relativa) {
+TEST(king_bucket_depends_on_its_relative_square) {
   CHECK_EQ(king_bucket(WHITE, A1), 0);
   CHECK_EQ(king_bucket(WHITE, D1), 3);
   CHECK_EQ(king_bucket(WHITE, A2), 4);
@@ -324,7 +324,7 @@ TEST(cubeta_de_rey_depende_de_su_casilla_relativa) {
   CHECK_EQ(king_bucket(WHITE, D8), 7);
 }
 
-TEST(cubeta_de_rey_es_simetrica) {
+TEST(king_bucket_is_symmetric) {
   for (int rank = 0; rank < 8; ++rank) {
     for (int file = 0; file < 8; ++file) {
       const Square s = make_square(file, rank);
@@ -336,14 +336,14 @@ TEST(cubeta_de_rey_es_simetrica) {
   }
 }
 
-TEST(indice_de_entrada_depende_de_la_cubeta_del_rey) {
+TEST(feature_index_depends_on_the_king_bucket) {
   const int base = feature_index(WHITE, A1, W_PAWN, E2);
   CHECK_EQ(feature_index(WHITE, D1, W_PAWN, E2), base + 3 * kPieceSquareInputs);
   CHECK_EQ(feature_index(WHITE, D8, W_PAWN, E2), base + 7 * kPieceSquareInputs);
   CHECK(feature_index(WHITE, D8, B_KING, H8) < kFeatures);
 }
 
-TEST(cubetas_de_salida_cubren_todo_el_material) {
+TEST(output_buckets_cover_all_the_material) {
   CHECK_EQ(output_bucket(2), 0);
   CHECK_EQ(output_bucket(32), 7);
   for (int pieces = 2; pieces <= 32; ++pieces) {
@@ -351,7 +351,7 @@ TEST(cubetas_de_salida_cubren_todo_el_material) {
   }
 }
 
-TEST(red_rechaza_archivos_corruptos) {
+TEST(network_rejects_corrupt_files) {
   auto network = std::make_unique<Network>();
   std::string error;
   const std::vector<std::uint8_t> too_short(100, 0);
@@ -360,7 +360,7 @@ TEST(red_rechaza_archivos_corruptos) {
 }
 
 // With larger weights, the 16-bit multiplication of SCReLU would overflow silently.
-TEST(red_con_pesos_de_salida_fuera_de_rango_se_rechaza) {
+TEST(network_with_out_of_range_output_weights_is_rejected) {
   auto network = random_network(9);
   network->output_weights[17] = 500;
   const std::string path = "test_out_of_range_network.nnue";
@@ -372,7 +372,7 @@ TEST(red_con_pesos_de_salida_fuera_de_rango_se_rechaza) {
 }
 
 // An invalid scale would produce meaningless evaluations without any other symptom.
-TEST(red_con_escala_fuera_de_rango_se_rechaza) {
+TEST(network_with_out_of_range_scale_is_rejected) {
   auto network = random_network(9);
   const std::string path = "test_network_scale.nnue";
   for (const int scale : {0, -200, kMaxEvalScale + 1}) {
@@ -385,7 +385,7 @@ TEST(red_con_escala_fuera_de_rango_se_rechaza) {
   std::remove(path.c_str());
 }
 
-TEST(red_en_formato_antiguo_se_rechaza) {
+TEST(network_in_the_old_format_is_rejected) {
   const auto network = random_network(9);
   const std::string path = "test_network_format.nnue";
   std::string error;
@@ -405,7 +405,7 @@ TEST(red_en_formato_antiguo_se_rechaza) {
 }
 
 // If the embedded network does not fit, the engine would play with the classical evaluation.
-TEST(la_red_integrada_es_valida) {
+TEST(embedded_network_is_valid) {
   const auto embedded = embedded_network();
   if (embedded.empty()) return;  // build without an embedded network
   auto network = std::make_unique<Network>();
@@ -414,26 +414,26 @@ TEST(la_red_integrada_es_valida) {
   CHECK(error.empty());
 }
 
-TEST(iniciar_con_la_red_integrada_no_da_error) {
+TEST(starting_with_the_embedded_network_gives_no_error) {
   std::string error;
   CHECK(init(&error));
   CHECK(error.empty());
 }
 
-TEST(guardar_red_en_carpeta_inexistente_da_error) {
+TEST(saving_a_network_in_a_missing_folder_gives_an_error) {
   const auto network = random_network(9);
   std::string error;
   CHECK(!save_network_file(*network, "folder_that_does_not_exist/network.nnue", &error));
   CHECK(!error.empty());
 }
 
-TEST(archivo_de_red_inexistente_da_error) {
+TEST(missing_network_file_gives_an_error) {
   std::string error;
   CHECK(!load_network_file("this_network_does_not_exist.nnue", &error));
   CHECK(!error.empty());
 }
 
-TEST(red_se_guarda_y_se_carga_igual) {
+TEST(network_is_saved_and_loaded_unchanged) {
   const auto original = random_network(5);
   const std::string path = "test_temporary_network.nnue";
   std::string error;

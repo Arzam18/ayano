@@ -60,7 +60,7 @@ bool is_rejected(Change change) {
 
 }  // namespace
 
-TEST(empaquetar_conserva_piezas_y_turno) {
+TEST(packing_preserves_the_pieces_and_the_side_to_move) {
   const auto pos = Position::from_fen(kKiwipete);
   CHECK(pos.has_value());
   if (!pos) return;
@@ -79,7 +79,7 @@ TEST(empaquetar_conserva_piezas_y_turno) {
   }
 }
 
-TEST(datos_corruptos_se_detectan) {
+TEST(corrupt_data_is_detected) {
   const PackedPosition good = sample_position(kKiwipete, 10, GameResult::Draw);
   CHECK(is_valid(good));
 
@@ -100,7 +100,7 @@ TEST(datos_corruptos_se_detectan) {
   CHECK(!is_valid(no_king));
 }
 
-TEST(entradas_del_entrenador_coinciden_con_las_del_motor) {
+TEST(trainer_inputs_match_those_of_the_engine) {
   const PackedPosition packed = sample_position(kKiwipete, 0, GameResult::Draw);
   const auto pos = Position::from_fen(kKiwipete);
   CHECK(pos.has_value());
@@ -120,21 +120,21 @@ TEST(entradas_del_entrenador_coinciden_con_las_del_motor) {
   }
 }
 
-TEST(objetivo_mezcla_evaluacion_y_resultado) {
+TEST(target_mixes_evaluation_and_result) {
   const PackedPosition win = sample_position(kKiwipete, 0, GameResult::Win);
   CHECK(std::abs(training_target(win, 1.0f) - 1.0f) < 1e-6f);
   CHECK(std::abs(training_target(win, 0.0f) - 0.5f) < 1e-6f);
   CHECK(std::abs(training_target(win, 0.5f) - 0.75f) < 1e-6f);
 }
 
-TEST(la_escala_cambia_cuanto_pesa_la_evaluacion) {
+TEST(scale_changes_how_much_the_evaluation_weighs) {
   const PackedPosition sample = sample_position(kKiwipete, 200, GameResult::Draw);
   CHECK(training_target(sample, 0.0f, 100) > training_target(sample, 0.0f, 400));
   CHECK(std::abs(training_target(sample, 0.0f, 200) - sigmoid(1.0f)) < 1e-6f);
 }
 
 // Standard check: the analytic gradient must match the numeric one.
-TEST(gradiente_coincide_con_diferencias_finitas) {
+TEST(gradient_matches_finite_differences) {
   auto network = std::make_unique<FloatNetwork>();
   network->randomize(3);
   const PackedPosition packed = sample_position(kKiwipete, 120, GameResult::Win);
@@ -182,7 +182,7 @@ TEST(gradiente_coincide_con_diferencias_finitas) {
 
 // With weights placed exactly on the quantization grid there is no rounding error: if the formula
 // of the quantized network is correct, both networks match.
-TEST(cuantizar_conserva_la_evaluacion) {
+TEST(quantizing_preserves_the_evaluation) {
   auto network = std::make_unique<FloatNetwork>();
   network->randomize(5);
   const auto snap = [](std::vector<float>& values, float scale) {
@@ -210,7 +210,7 @@ TEST(cuantizar_conserva_la_evaluacion) {
   }
 }
 
-TEST(configuracion_de_entrenamiento_se_valida) {
+TEST(training_configuration_is_validated) {
   CHECK(!config_error(TrainConfig{}).has_value());
   CHECK(is_rejected([](TrainConfig& c) { c.eval_scale = 0; }));
   CHECK(is_rejected([](TrainConfig& c) { c.eval_scale = -200; }));
@@ -228,7 +228,7 @@ TEST(configuracion_de_entrenamiento_se_valida) {
 }
 
 // Without this, the whole training would be lost and the process would say that it went well.
-TEST(entrenar_falla_si_no_puede_guardar_la_red) {
+TEST(training_fails_if_it_cannot_save_the_network) {
   std::vector<PackedPosition> samples = random_samples(512);
   auto network = std::make_unique<FloatNetwork>();
   TrainConfig config;
@@ -242,7 +242,7 @@ TEST(entrenar_falla_si_no_puede_guardar_la_red) {
 }
 
 // What is set aside for validation may leave fewer positions than a batch.
-TEST(entrenar_falla_si_no_queda_un_lote_completo) {
+TEST(training_fails_if_no_full_batch_is_left) {
   std::vector<PackedPosition> samples = random_samples(300);
   auto network = std::make_unique<FloatNetwork>();
   TrainConfig config;
@@ -255,7 +255,7 @@ TEST(entrenar_falla_si_no_queda_un_lote_completo) {
 }
 
 // A network with NaN would be saved as a valid file whose evaluations are garbage.
-TEST(entrenar_falla_si_la_perdida_no_es_finita) {
+TEST(training_fails_if_the_loss_is_not_finite) {
   std::vector<PackedPosition> samples = random_samples(512);
   auto network = std::make_unique<FloatNetwork>();
   std::fill(network->output_bias.begin(), network->output_bias.end(), std::nanf(""));
@@ -269,7 +269,7 @@ TEST(entrenar_falla_si_la_perdida_no_es_finita) {
   CHECK(!error.empty());
 }
 
-TEST(entrenar_reduce_la_perdida) {
+TEST(training_reduces_the_loss) {
   // A minimal set: the network must learn that being a queen up is good.
   std::vector<PackedPosition> samples = random_samples(4096);
 

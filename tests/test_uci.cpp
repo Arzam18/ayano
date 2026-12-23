@@ -124,7 +124,7 @@ std::int64_t clock_after_game(std::int64_t start, int moves, std::int64_t latenc
 
 }  // namespace
 
-TEST(uci_se_identifica_y_declara_opciones) {
+TEST(uci_identifies_itself_and_declares_options) {
   UciSession session;
   const std::string reply = session.run("uci");
   CHECK(contains(reply, "id name Ayano"));
@@ -135,40 +135,40 @@ TEST(uci_se_identifica_y_declara_opciones) {
   CHECK(contains(session.run("isready"), "readyok"));
 }
 
-TEST(uci_aplica_jugadas_a_la_posicion) {
+TEST(uci_applies_moves_to_the_position) {
   UciSession session;
   session.run("position startpos moves e2e4 e7e5 g1f3");
   CHECK(contains(session.run("d"),
                  "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2"));
 }
 
-TEST(uci_acepta_fen_con_jugadas) {
+TEST(uci_accepts_a_fen_with_moves) {
   UciSession session;
   session.run("position fen 4k3/8/8/8/8/8/4P3/4K3 w - - 0 1 moves e2e4");
   CHECK(contains(session.run("d"), "4k3/8/8/8/4P3/8/8/4K3 b - - 0 1"));
 }
 
-TEST(uci_rechaza_fen_invalido_y_conserva_la_posicion) {
+TEST(uci_rejects_an_invalid_fen_and_keeps_the_position) {
   UciSession session;
   session.run("position startpos");
   CHECK(contains(session.run("position fen this/is/not/a/fen w - - 0 1"), "error"));
   CHECK(contains(session.run("d"), kStartFen));
 }
 
-TEST(uci_rechaza_jugada_ilegal_y_conserva_la_posicion) {
+TEST(uci_rejects_an_illegal_move_and_keeps_the_position) {
   UciSession session;
   session.run("position startpos");
   CHECK(contains(session.run("position startpos moves e2e4 e2e5"), "error"));
   CHECK(contains(session.run("d"), kStartFen));
 }
 
-TEST(uci_position_sin_argumentos_es_un_error) {
+TEST(uci_position_without_arguments_is_an_error) {
   UciSession session;
   CHECK(contains(session.run("position"), "error"));
   CHECK(contains(session.run("position something"), "error"));
 }
 
-TEST(uci_go_devuelve_una_jugada) {
+TEST(uci_go_returns_a_move) {
   UciSession session;
   session.run("position startpos");
   const std::string reply = session.search("go depth 4");
@@ -177,7 +177,7 @@ TEST(uci_go_devuelve_una_jugada) {
   CHECK(!contains(reply, "bestmove 0000"));
 }
 
-TEST(uci_go_con_reloj_responde_rapido) {
+TEST(uci_go_with_a_clock_answers_quickly) {
   UciSession session;
   session.run("position startpos");
   const std::string reply = session.search("go wtime 200 btime 200 winc 10 binc 10");
@@ -185,7 +185,7 @@ TEST(uci_go_con_reloj_responde_rapido) {
 }
 
 // If the GUI waits in vain for `bestmove`, the engine loses on time, so it must always answer.
-TEST(uci_go_con_valores_invalidos_avisa_y_responde_igualmente) {
+TEST(uci_go_with_invalid_values_warns_and_still_answers) {
   UciSession session;
   session.run("position startpos");
   const std::string reply = session.search("go depth many");
@@ -194,7 +194,7 @@ TEST(uci_go_con_valores_invalidos_avisa_y_responde_igualmente) {
   CHECK(!contains(reply, "bestmove 0000"));
 }
 
-TEST(uci_searchmoves_admite_mas_parametros_detras) {
+TEST(uci_searchmoves_allows_more_parameters_after_it) {
   UciSession session;
   session.run("position startpos");
   const std::string reply = session.search("go searchmoves a2a3 h2h3 depth 3");
@@ -202,13 +202,13 @@ TEST(uci_searchmoves_admite_mas_parametros_detras) {
   CHECK(contains(reply, "bestmove a2a3") || contains(reply, "bestmove h2h3"));
 }
 
-TEST(uci_sin_jugadas_responde_0000) {
+TEST(uci_without_legal_moves_answers_0000) {
   UciSession session;
   session.run("position fen 7k/6Q1/6K1/8/8/8/8/8 b - - 0 1");
   CHECK(contains(session.search("go depth 3"), "bestmove 0000"));
 }
 
-TEST(uci_mate_se_anuncia_en_jugadas) {
+TEST(uci_mate_distance_is_reported_in_moves) {
   UciSession session;
   session.run("position fen 6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
   const std::string reply = session.search("go depth 6");
@@ -216,7 +216,7 @@ TEST(uci_mate_se_anuncia_en_jugadas) {
   CHECK(contains(reply, "bestmove a1a8"));
 }
 
-TEST(uci_stop_termina_una_busqueda_infinita) {
+TEST(uci_stop_ends_an_infinite_search) {
   UciSession session;
   session.run("position startpos");
   session.start("go infinite");
@@ -225,7 +225,7 @@ TEST(uci_stop_termina_una_busqueda_infinita) {
 }
 
 // A GUI may cancel right after `go`: it deserves a valid move too.
-TEST(uci_stop_inmediato_tambien_responde) {
+TEST(uci_immediate_stop_answers_too) {
   UciSession session;
   session.run("position startpos");
   for (int cycle = 0; cycle < 50; ++cycle) {
@@ -237,7 +237,7 @@ TEST(uci_stop_inmediato_tambien_responde) {
 }
 
 // UCI forbids answering while pondering: `readyok` must arrive before `bestmove`.
-TEST(uci_ponderhit_libera_la_respuesta) {
+TEST(uci_ponderhit_releases_the_answer) {
   UciSession session;
   session.run("position startpos");
   session.start("go ponder depth 2");
@@ -251,7 +251,7 @@ TEST(uci_ponderhit_libera_la_respuesta) {
   CHECK(ready < best);
 }
 
-TEST(uci_valida_las_opciones) {
+TEST(uci_validates_the_options) {
   UciSession session;
   CHECK(contains(session.run("setoption name Hash value 0"), "error"));
   CHECK(contains(session.run("setoption name Hash value plenty"), "error"));
@@ -263,7 +263,7 @@ TEST(uci_valida_las_opciones) {
   CHECK(contains(session.run("setoption name EvalFile value does_not_exist.nnue"), "error"));
 }
 
-TEST(uci_hash_pequeno_permite_buscar) {
+TEST(uci_small_hash_allows_searching) {
   UciSession session;
   session.run("setoption name Hash value 8");
   session.run("position startpos");
@@ -272,7 +272,7 @@ TEST(uci_hash_pequeno_permite_buscar) {
 
 // What was learned with one network is not valid for another: if the new one evaluates everything
 // as 0, any other value would come from the hash table or the corrections of the previous one.
-TEST(uci_cargar_una_red_olvida_lo_aprendido) {
+TEST(uci_loading_a_network_forgets_what_was_learned) {
   const std::string path = "test_uci_network.nnue";
   const auto blank = std::make_unique<nnue::Network>();
   blank->eval_scale = 400;
@@ -289,14 +289,14 @@ TEST(uci_cargar_una_red_olvida_lo_aprendido) {
   CHECK(nnue::init(&error));  // the following tests must not keep this network
 }
 
-TEST(uci_comando_desconocido_no_rompe_nada) {
+TEST(uci_unknown_command_breaks_nothing) {
   UciSession session;
   CHECK(contains(session.run("foobar"), "error"));
   CHECK(session.run("").empty());
   CHECK(contains(session.run("isready"), "readyok"));
 }
 
-TEST(uci_acepta_debug_y_register_sin_quejarse) {
+TEST(uci_accepts_debug_and_register_without_complaining) {
   UciSession session;
   CHECK_EQ(session.run("debug on"), std::string());
   CHECK_EQ(session.run("debug off"), std::string());
@@ -306,13 +306,13 @@ TEST(uci_acepta_debug_y_register_sin_quejarse) {
 
 // If the null window cuts off in a PV node, the search is not repeated: it happens above all after
 // a mate, because mate distance pruning lowers beta. The line must not inherit another's leftovers.
-TEST(uci_las_pv_son_legales) {
+TEST(uci_pvs_are_legal) {
   expect_legal_pvs("4R3/1k6/4P3/8/1pbP4/2n3P1/1KP4P/5r2 w - - 3 43", 14);
 }
 
 // With a very low clock the GUI takes longer to read the lines than the engine takes to write them,
 // and that delay is deducted from the clock: only the final result is reported.
-TEST(uci_con_poco_tiempo_solo_informa_al_final) {
+TEST(uci_with_a_low_clock_only_reports_the_final_result) {
   UciSession session;
   session.run("position startpos");
   const std::string reply = session.search("go wtime 50 btime 50");
@@ -322,7 +322,7 @@ TEST(uci_con_poco_tiempo_solo_informa_al_final) {
 
 // While pondering, the engine's clock does not run: the GUI can read without hurry. The wait is
 // generous because on a busy machine 30 ms were not always enough for two iterations.
-TEST(uci_mientras_medita_informa_aunque_quede_poco_reloj) {
+TEST(uci_reports_while_pondering_even_with_a_low_clock) {
   UciSession session;
   session.run("position startpos");
   session.start("go ponder wtime 50 btime 50");
@@ -330,14 +330,14 @@ TEST(uci_mientras_medita_informa_aunque_quede_poco_reloj) {
   CHECK(count_lines(session.finish("stop"), "info depth") > 1);
 }
 
-TEST(uci_con_tiempo_informa_de_cada_iteracion) {
+TEST(uci_reports_every_iteration_when_there_is_time) {
   UciSession session;
   session.run("position startpos");
   CHECK(count_lines(session.search("go movetime 150"), "info depth") > 1);
   CHECK(count_lines(session.search("go depth 6"), "info depth") >= 6);
 }
 
-TEST(uci_perft_valida_la_profundidad) {
+TEST(uci_perft_validates_the_depth) {
   UciSession session;
   CHECK(contains(session.run("perft 0"), "error"));
   CHECK(contains(session.run("perft x"), "error"));
@@ -345,7 +345,7 @@ TEST(uci_perft_valida_la_profundidad) {
   CHECK(contains(session.run("perft 3"), "8902"));
 }
 
-TEST(uci_multipv_informa_varias_lineas) {
+TEST(uci_multipv_reports_several_lines) {
   UciSession session;
   session.run("setoption name MultiPV value 3");
   session.run("position startpos");
@@ -354,7 +354,7 @@ TEST(uci_multipv_informa_varias_lineas) {
   CHECK(contains(reply, "multipv 3"));
 }
 
-TEST(tiempo_el_maximo_nunca_supera_el_reloj) {
+TEST(time_the_maximum_never_exceeds_the_clock) {
   for (const std::int64_t remaining : {1LL, 5LL, 50LL, 1000LL, 60000LL, 3600000LL}) {
     for (const std::int64_t increment : {0LL, 10LL, 1000LL}) {
       SearchLimits limits;
@@ -371,7 +371,7 @@ TEST(tiempo_el_maximo_nunca_supera_el_reloj) {
 
 // Windows can delay a thread by a 15.6 ms tick or more: an excess of 16 ms over the limit was
 // measured with 86 ms on the clock. With a low clock, that pause must not cost the game.
-TEST(tiempo_deja_colchon_con_el_reloj_bajo) {
+TEST(time_leaves_a_cushion_with_a_low_clock) {
   constexpr int kOverhead = 10;
   for (const std::int64_t remaining : {24LL, 50LL, 86LL, 120LL, 200LL, 500LL}) {
     for (const std::int64_t increment : {0LL, 10LL, 50LL, 100LL}) {
@@ -388,7 +388,7 @@ TEST(tiempo_deja_colchon_con_el_reloj_bajo) {
 
 // Every move costs clock time even without thinking: with Cute Chess, 3 to 6 ms were measured
 // between `go` and `bestmove`. Without increment, the clock must last a long game.
-TEST(tiempo_sin_incremento_aguanta_una_partida_larga) {
+TEST(time_without_increment_lasts_a_long_game) {
   constexpr int kMoves = 120;
   constexpr std::int64_t kLatencyMs = 4;
   for (const std::int64_t start : {2000LL, 5000LL, 60000LL, 300000LL}) {
@@ -396,7 +396,7 @@ TEST(tiempo_sin_incremento_aguanta_una_partida_larga) {
   }
 }
 
-TEST(tiempo_sin_incremento_juega_al_momento_con_poco_reloj) {
+TEST(time_without_increment_moves_at_once_with_a_low_clock) {
   SearchLimits limits;
   limits.time_ms[WHITE] = 400;
   TimeManager time;
@@ -406,7 +406,7 @@ TEST(tiempo_sin_incremento_juega_al_momento_con_poco_reloj) {
 }
 
 // A large overhead is usually a precaution: the reserve must still leave the engine time to think.
-TEST(tiempo_un_margen_grande_no_se_lleva_todo_el_reloj) {
+TEST(time_a_large_overhead_does_not_take_the_whole_clock) {
   SearchLimits limits;
   limits.time_ms[WHITE] = 5000;
   TimeManager time;
@@ -415,7 +415,7 @@ TEST(tiempo_un_margen_grande_no_se_lleva_todo_el_reloj) {
 }
 
 // With an increment or a moves-to-go control, the allocation must still be the measured one.
-TEST(tiempo_la_reserva_no_toca_el_reparto_medido) {
+TEST(time_the_reserve_does_not_touch_the_measured_allocation) {
   SearchLimits long_game;
   long_game.time_ms[WHITE] = 60000;
   long_game.increment_ms[WHITE] = 1000;
@@ -441,7 +441,7 @@ TEST(tiempo_la_reserva_no_toca_el_reparto_medido) {
   CHECK_EQ(with_moves.maximum_ms(), std::int64_t(396));
 }
 
-TEST(tiempo_movetime_es_exacto_menos_el_margen) {
+TEST(time_movetime_is_exact_minus_the_overhead) {
   SearchLimits limits;
   limits.move_time_ms = 1000;
   TimeManager time;
@@ -450,13 +450,13 @@ TEST(tiempo_movetime_es_exacto_menos_el_margen) {
   CHECK_EQ(time.optimum_ms(), std::int64_t(990));
 }
 
-TEST(tiempo_sin_reloj_no_hay_limite) {
+TEST(time_without_a_clock_there_is_no_limit) {
   TimeManager time;
   time.start(SearchLimits{}, WHITE, 0, 10);
   CHECK(!time.has_limit());
 }
 
-TEST(tiempo_movestogo_reparte_el_reloj) {
+TEST(time_movestogo_splits_the_clock) {
   SearchLimits limits;
   limits.time_ms[BLACK] = 60000;
   limits.moves_to_go = 10;

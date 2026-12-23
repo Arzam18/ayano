@@ -51,6 +51,6 @@ void run_cases(std::uint64_t max_nodes) {
 
 }  // namespace
 
-TEST(perft_hasta_cinco_millones_de_nodos) { run_cases(5'000'000); }
+TEST(perft_up_to_five_million_nodes) { run_cases(5'000'000); }
 
-SLOW_TEST(perft_completo) { run_cases(200'000'000); }
+SLOW_TEST(perft_full) { run_cases(200'000'000); }

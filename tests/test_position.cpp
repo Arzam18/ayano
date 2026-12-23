@@ -47,7 +47,7 @@ void random_walks(int games, int max_plies, Visitor visit) {
 
 }  // namespace
 
-TEST(fen_ida_y_vuelta) {
+TEST(fen_round_trip) {
   for (const std::string& fen : sample_fens()) {
     const auto pos = Position::from_fen(fen);
     CHECK(pos.has_value());
@@ -55,7 +55,7 @@ TEST(fen_ida_y_vuelta) {
   }
 }
 
-TEST(fen_invalidos_se_rechazan_con_mensaje) {
+TEST(invalid_fens_are_rejected_with_a_message) {
   const std::vector<std::string> invalid = {
       "",
       "garbage",
@@ -76,7 +76,7 @@ TEST(fen_invalidos_se_rechazan_con_mensaje) {
   }
 }
 
-TEST(fen_con_mas_de_dos_jaques_se_rechaza) {
+TEST(fen_with_more_than_two_checks_is_rejected) {
   std::string error;
   const auto pos = Position::from_fen("4k3/8/8/8/8/3n1n2/8/r3K3 w - - 0 1", &error);
   CHECK(!pos.has_value());
@@ -84,7 +84,7 @@ TEST(fen_con_mas_de_dos_jaques_se_rechaza) {
 }
 
 // Impossible but accepted position: en passant does not resolve the knight's check.
-TEST(al_paso_no_es_legal_si_no_resuelve_un_jaque_de_caballo) {
+TEST(en_passant_is_not_legal_if_it_does_not_resolve_a_knight_check) {
   const auto pos = Position::from_fen("4k3/8/8/3pP3/8/5n2/8/4K3 w - d6 0 1");
   CHECK(pos.has_value());
   if (!pos) return;
@@ -92,7 +92,7 @@ TEST(al_paso_no_es_legal_si_no_resuelve_un_jaque_de_caballo) {
   CHECK(!legal_moves(*pos).contains(Move::en_passant(E5, D6)));
 }
 
-TEST(aplicar_una_jugada_no_modifica_el_original) {
+TEST(applying_a_move_does_not_modify_the_original) {
   random_walks(4, 60, [](const Position& pos, const MoveList& moves) {
     const std::string before = pos.fen();
     const Key key_before = pos.key();
@@ -102,7 +102,7 @@ TEST(aplicar_una_jugada_no_modifica_el_original) {
   });
 }
 
-TEST(hash_incremental_coincide_con_hash_desde_cero) {
+TEST(incremental_hash_matches_hash_from_scratch) {
   random_walks(8, 120, [](const Position& pos, const MoveList&) {
     const auto rebuilt = Position::from_fen(pos.fen());
     CHECK(rebuilt.has_value());
@@ -118,7 +118,7 @@ TEST(hash_incremental_coincide_con_hash_desde_cero) {
   });
 }
 
-TEST(gives_check_coincide_con_la_posicion_resultante) {
+TEST(gives_check_matches_the_resulting_position) {
   random_walks(8, 120, [](const Position& pos, const MoveList& moves) {
     for (const ExtMove& entry : moves) {
       CHECK_EQ(pos.gives_check(entry.move), pos.after(entry.move).in_check());
@@ -126,7 +126,7 @@ TEST(gives_check_coincide_con_la_posicion_resultante) {
   });
 }
 
-TEST(is_pseudo_legal_acepta_exactamente_las_jugadas_generadas) {
+TEST(is_pseudo_legal_accepts_exactly_the_generated_moves) {
   random_walks(4, 100, [](const Position& pos, const MoveList& moves) {
     for (const ExtMove& entry : moves) CHECK(pos.is_pseudo_legal(entry.move));
 
@@ -146,7 +146,7 @@ TEST(is_pseudo_legal_acepta_exactamente_las_jugadas_generadas) {
   });
 }
 
-TEST(generadores_por_etapas_cubren_todas_las_jugadas) {
+TEST(staged_generators_cover_all_the_moves) {
   random_walks(4, 100, [](const Position& pos, const MoveList& moves) {
     MoveList staged;
     if (pos.in_check()) {
@@ -162,7 +162,7 @@ TEST(generadores_por_etapas_cubren_todas_las_jugadas) {
   });
 }
 
-TEST(jugada_nula_cambia_turno_y_borra_al_paso) {
+TEST(null_move_changes_the_side_to_move_and_clears_en_passant) {
   const auto pos = Position::from_fen("4k3/8/8/8/4Pp2/8/8/4K3 b - e3 0 1");
   CHECK(pos.has_value());
   if (!pos) return;
@@ -175,7 +175,7 @@ TEST(jugada_nula_cambia_turno_y_borra_al_paso) {
   if (rebuilt) CHECK_EQ(after_null.key(), rebuilt->key());
 }
 
-TEST(al_paso_solo_cuenta_en_el_hash_si_se_puede_capturar) {
+TEST(en_passant_only_counts_in_the_hash_if_a_capture_is_possible) {
   const auto with_capture = Position::from_fen("4k3/8/8/8/4Pp2/8/8/4K3 b - e3 0 1");
   const auto without_ep = Position::from_fen("4k3/8/8/8/4Pp2/8/8/4K3 b - - 0 1");
   const auto useless_ep = Position::from_fen("4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1");
@@ -186,7 +186,7 @@ TEST(al_paso_solo_cuenta_en_el_hash_si_se_puede_capturar) {
   CHECK_EQ(useless_ep->key(), no_ep_plain->key());
 }
 
-TEST(see_valores_conocidos) {
+TEST(see_known_values) {
   struct SeeCase {
     const char* fen;
     const char* move;
@@ -213,7 +213,7 @@ TEST(see_valores_conocidos) {
   }
 }
 
-TEST(parse_uci_rechaza_jugadas_ilegales) {
+TEST(parse_uci_rejects_illegal_moves) {
   const Position pos = Position::startpos();
   CHECK(parse_uci_move(pos, "e2e4") != Move::none());
   CHECK(parse_uci_move(pos, "e2e5") == Move::none());
@@ -222,7 +222,7 @@ TEST(parse_uci_rechaza_jugadas_ilegales) {
   CHECK(parse_uci_move(pos, "e7e8q") == Move::none());
 }
 
-TEST(promocion_por_uci) {
+TEST(promotion_through_uci) {
   const auto pos = Position::from_fen("8/P6k/8/8/8/8/8/K7 w - - 0 1");
   CHECK(pos.has_value());
   if (!pos) return;
@@ -232,7 +232,7 @@ TEST(promocion_por_uci) {
   CHECK_EQ(int(pos->after(move).piece_on(A8)), int(make_piece(WHITE, KNIGHT)));
 }
 
-TEST(attacks_by_coincide_con_attackers_to) {
+TEST(attacks_by_matches_attackers_to) {
   random_walks(4, 60, [](const Position& pos, const MoveList&) {
     for (const Color c : {WHITE, BLACK}) {
       const Bitboard attacked = pos.attacks_by(c);
@@ -244,7 +244,7 @@ TEST(attacks_by_coincide_con_attackers_to) {
   });
 }
 
-TEST(tabla_cuckoo_reconoce_cada_jugada_reversible) {
+TEST(cuckoo_table_recognizes_every_reversible_move) {
   CHECK_EQ(cuckoo::init(), cuckoo::kReversibleMoves);
   int checked = 0;
   random_walks(4, 60, [&checked](const Position& pos, const MoveList& moves) {

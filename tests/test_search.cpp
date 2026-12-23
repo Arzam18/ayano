@@ -40,46 +40,46 @@ void expect_mate(const std::string& fen, int depth, int moves_to_mate, const std
 
 }  // namespace
 
-TEST(encuentra_mate_en_uno) {
+TEST(finds_mate_in_one) {
   expect_mate("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", 6, 1, "a1a8");
   expect_mate("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4", 6, 1, "h5f7");
 }
 
-TEST(encuentra_mate_en_dos) {
+TEST(finds_mate_in_two) {
   // 1.Qh6+ Kxh6 2.Bxf6++ (double check by bishop and rook).
   expect_mate("r1bq2r1/b4pk1/p1pp1p2/1p2pP2/1P2P1PB/3P4/1PPQ2P1/R3K2R w KQ - 0 1", 12, 2, "d2h6");
 }
 
-TEST(encuentra_mate_en_tres) {
+TEST(finds_mate_in_three) {
   expect_mate("r5rk/5p1p/5R2/4B3/8/8/7P/7K w - - 0 1", 14, 3, "f6a6");
 }
 
-TEST(mate_de_dama_y_rey_contra_rey) {
+TEST(king_and_queen_against_king_is_a_forced_mate) {
   const SearchResult result = search_fen("8/8/8/8/8/5k2/8/4K2Q b - - 0 1", 22);
   CHECK(result.score <= VALUE_MATED_IN_MAX_PLY);
 }
 
-TEST(detecta_que_recibe_mate) {
+TEST(detects_that_it_is_being_mated) {
   const SearchResult result = search_fen("7k/8/5K2/6Q1/8/8/8/8 b - - 0 1", 8);
   CHECK(result.score <= VALUE_MATED_IN_MAX_PLY);
 }
 
-TEST(sin_jugadas_legales_no_hay_jugada) {
+TEST(no_move_is_returned_without_legal_moves) {
   CHECK(search_fen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1").best == Move::none());      // stalemate
   CHECK(search_fen("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1").best == Move::none());      // checkmate
 }
 
-TEST(con_dama_de_mas_da_mate_y_no_ahoga) {
+TEST(a_queen_up_it_mates_and_does_not_stalemate) {
   const SearchResult result = search_fen("7k/8/6K1/8/8/5Q2/8/8 w - - 0 1", 10);
   CHECK_EQ(result.score, mate_in(1));
 }
 
-TEST(material_insuficiente_es_tablas) {
+TEST(insufficient_material_is_a_draw) {
   const SearchResult result = search_fen("8/8/4k3/8/8/4K3/4B3/8 w - - 0 1", 10);
   CHECK(result.score >= -2 && result.score <= 2);
 }
 
-TEST(perdiendo_busca_la_triple_repeticion) {
+TEST(when_losing_it_seeks_threefold_repetition) {
   // Rook against queen: it loses, unless Rd8+ repeats a position for the third time.
   const auto pos = Position::from_fen("7k/8/8/8/8/1q6/8/K2R4 w - - 8 20");
   CHECK(pos.has_value());
@@ -101,13 +101,13 @@ TEST(perdiendo_busca_la_triple_repeticion) {
   CHECK(without_history.score < -200);
 }
 
-TEST(una_repeticion_dentro_del_arbol_cuenta_como_tablas) {
+TEST(one_repetition_inside_the_tree_counts_as_a_draw) {
   // With only kings and blocked pawns there is no progress: the search must end in a draw.
   const SearchResult result = search_fen("8/8/8/1k6/1p6/1P6/1K6/8 w - - 0 1", 20);
   CHECK(result.score >= -30 && result.score <= 30);
 }
 
-TEST(regla_de_cincuenta_jugadas) {
+TEST(fifty_move_rule) {
   // With the counter at 99, any move that is not mate ends in a draw.
   const SearchResult result = search_fen("7k/8/8/8/8/8/8/KR6 w - - 99 80", 6);
   CHECK(result.score >= -2 && result.score <= 2);
@@ -116,7 +116,7 @@ TEST(regla_de_cincuenta_jugadas) {
   CHECK_EQ(mate.score, mate_in(1));
 }
 
-TEST(respeta_el_limite_de_nodos) {
+TEST(respects_the_node_limit) {
   Engine engine;
   engine.set_use_nnue(false);
   SearchLimits limits;
@@ -126,7 +126,7 @@ TEST(respeta_el_limite_de_nodos) {
   CHECK(result.nodes < 40000);
 }
 
-TEST(multipv_devuelve_una_jugada_legal) {
+TEST(multipv_returns_a_legal_move) {
   Engine engine;
   engine.set_use_nnue(false);
   engine.set_multi_pv(3);
@@ -137,7 +137,7 @@ TEST(multipv_devuelve_una_jugada_legal) {
   CHECK(legal_moves(pos).contains(result.best));
 }
 
-TEST(varios_hilos_devuelven_una_jugada_legal) {
+TEST(several_threads_return_a_legal_move) {
   Engine engine;
   engine.set_use_nnue(false);
   engine.set_threads(4);
@@ -231,7 +231,7 @@ TEST(helper_threads_do_not_use_the_default_stack) {
 }
 #endif
 
-TEST(nivel_bajo_varia_las_jugadas_y_siempre_son_legales) {
+TEST(low_level_varies_the_moves_and_they_are_always_legal) {
   Engine engine;
   engine.set_use_nnue(false);
   engine.set_skill_level(0);
@@ -248,7 +248,7 @@ TEST(nivel_bajo_varia_las_jugadas_y_siempre_son_legales) {
   CHECK(seen.size() > 1);
 }
 
-TEST(con_nivel_bajo_no_se_deja_escapar_un_mate) {
+TEST(low_level_does_not_miss_a_mate) {
   const auto pos = Position::from_fen("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
   CHECK(pos.has_value());
   if (!pos) return;
@@ -259,7 +259,7 @@ TEST(con_nivel_bajo_no_se_deja_escapar_un_mate) {
   CHECK_EQ(engine.search_blocking(*pos, {}, limits).best.to_uci(), std::string("a1a8"));
 }
 
-TEST(searchmoves_restringe_la_raiz) {
+TEST(searchmoves_restricts_the_root) {
   Engine engine;
   engine.set_use_nnue(false);
   const Position pos = Position::startpos();
@@ -270,7 +270,7 @@ TEST(searchmoves_restringe_la_raiz) {
   CHECK(engine.search_blocking(pos, {}, limits).best == only);
 }
 
-TEST(limite_de_nodos_exacto_con_un_hilo) {
+TEST(exact_node_limit_with_one_thread) {
   Engine engine;
   engine.set_use_nnue(false);
   SearchLimits limits;
@@ -280,7 +280,7 @@ TEST(limite_de_nodos_exacto_con_un_hilo) {
   CHECK(result.nodes <= 302);
 }
 
-TEST(la_promocion_a_dama_se_prueba_antes_que_las_tranquilas) {
+TEST(queen_promotion_is_tried_before_the_quiet_moves) {
   const auto pos = Position::from_fen("8/P6k/8/8/8/8/8/K7 w - - 0 1");
   CHECK(pos.has_value());
   if (!pos) return;
@@ -297,7 +297,7 @@ TEST(la_promocion_a_dama_se_prueba_antes_que_las_tranquilas) {
 
 // AddressSanitizer aborts on such a large allocation instead of letting it fail.
 #ifndef __SANITIZE_ADDRESS__
-TEST(tabla_hash_sobrevive_a_un_tamano_imposible) {
+TEST(hash_table_survives_an_impossible_size) {
   TranspositionTable table;
   table.resize(4);
   CHECK(!table.resize(std::size_t(1) << 40));
@@ -308,7 +308,7 @@ TEST(tabla_hash_sobrevive_a_un_tamano_imposible) {
 }
 #endif
 
-TEST(tabla_hash_guarda_y_recupera) {
+TEST(hash_table_stores_and_retrieves) {
   TranspositionTable table;
   table.resize(1);
   const Key key = 0x1234567890ABCDEFULL;
@@ -328,7 +328,7 @@ TEST(tabla_hash_guarda_y_recupera) {
   CHECK(!table.probe(key ^ 1, other));
 }
 
-TEST(tabla_hash_no_pierde_la_jugada_al_actualizar) {
+TEST(hash_table_does_not_lose_the_move_when_updating) {
   TranspositionTable table;
   table.resize(1);
   const Key key = 42;
@@ -341,7 +341,7 @@ TEST(tabla_hash_no_pierde_la_jugada_al_actualizar) {
   CHECK_EQ(data.value, 20);
 }
 
-TEST(las_puntuaciones_de_mate_se_ajustan_por_altura) {
+TEST(mate_scores_are_adjusted_by_ply) {
   const Value mate_from_root = mate_in(9);
   const int ply = 4;
   const Value stored = value_to_tt(mate_from_root, ply);
