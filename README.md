@@ -49,7 +49,7 @@ first published as 1.0, and its files keep that name.
   property tests, also under AddressSanitizer, and perft exact on a suite of about 800 million
   nodes. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-The design, the search, the network and how each part is verified are described, in Spanish, in
+The design, the search, the network and how each part is verified are described in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Strength
@@ -86,8 +86,8 @@ difference is about ±43. Head to head, at 5 s + 0.05 s, 0.11.0 wins by +44 ± 1
 difference between versions of the same engine does not carry over as is to this scale.
 
 Earlier figures, such as 3275 for 0.9.0, use the `UCI_Elo` scale of limited Stockfish and cannot be
-compared with these: the same network and search give 3502 here. More detail, in Spanish, in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#fuerza-en-la-escala-ccrl-blitz).
+compared with these: the same network and search give 3502 here. More detail in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#strength-on-the-ccrl-blitz-scale).
 
 </details>
 
@@ -140,8 +140,8 @@ illegal move and never hung, but it showed problems that earlier tests had misse
 
 With the default options, from 0.9.1 on they did not run out of time with increment or with a
 move-count control either. 0.9.1 did once in 48 games with `MultiPV` 3 at 3 s + 0.03 s. 0.10.0 and
-0.11.0 did not in 38 games each, but that edge case has not been fixed. More detail, in Spanish, in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#prueba-en-cute-chess).
+0.11.0 did not in 38 games each, but that edge case has not been fixed. More detail in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#testing-in-cute-chess).
 
 </details>
 
@@ -239,8 +239,8 @@ For 0.11, at Jonathan Garcia's suggestion, a Claude subagent read the search cod
 PlentyChess, Obsidian, Alexandria, Stormphrax, Viridithas, Caissa and Berserk, counted how many of
 six other engines used each idea, and described the ideas in words. The new code was written from
 those descriptions, without copying. Each idea was measured with games, its numbers were tuned here,
-and its origin is cited in the code and, in Spanish, in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#ideas-de-otros-motores).
+and its origin is cited in the code and in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#ideas-from-other-engines).
 
 Up to 0.9.1, the networks learned only from the engine's own games. Those of 0.10.0 and 0.11 were
 trained on Leela Chess Zero games, as described in [Credits](#credits).
@@ -286,8 +286,8 @@ Ayano builds on the work of many people, and we are grateful to all of them:
 - **The engines we learned from**: the eight whose search was read for 0.11, listed in
   [How it was made](#how-it-was-made), and the six more that were checked for how many used each
   idea. Each idea is credited in the code, and
-  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#ideas-de-otros-motores) names, in Spanish, the
-  engines behind it. For the 0.10.0 network, the READMEs of Coda and other engines and Tcheran's
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#ideas-from-other-engines) names the engines behind
+  it. For the 0.10.0 network, the READMEs of Coda and other engines and Tcheran's
   `NET.md` were read. The detection of repetitions that can be forced follows Marcel van
   Kervinck's cuckoo-table algorithm.
 - **The opponents**: Mantissa, Frozenight, Carp and Motor were used only as opponents. Stockfish and

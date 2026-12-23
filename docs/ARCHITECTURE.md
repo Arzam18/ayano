@@ -1,498 +1,504 @@
-# Arquitectura de Ayano
+# Architecture of Ayano
 
-Ayano es un motor UCI escrito desde cero en C++20. Usa las mismas técnicas que los
-motores modernos de primer nivel: bitboards, búsqueda alfa-beta con podas agresivas y
-evaluación con una red NNUE. Las técnicas están descritas públicamente, sobre todo en la
-[Chess Programming Wiki](https://www.chessprogramming.org). El código lo escribió una IA: el
-[README](../README.md#how-it-was-made) explica cómo se hizo.
+Ayano is a UCI engine written from scratch in C++20. It uses the same techniques as modern top
+engines: bitboards, alpha-beta search with aggressive pruning, and evaluation with an NNUE network.
+The techniques are publicly described, especially on the
+[Chess Programming Wiki](https://www.chessprogramming.org). The code was written by an AI: the
+[README](../README.md#how-it-was-made) explains how it was made.
 
-## Mapa del código
+## Code map
 
-| Carpeta | Contenido |
+| Folder | Contents |
 |---|---|
-| `src/core` | Tipos, bitboards, tablas de ataque (PEXT o magics), claves Zobrist |
-| `src/board` | Posición inmutable, FEN, generación de jugadas, SEE, perft |
-| `src/eval` | Evaluación clásica, usada como respaldo y para arrancar el entrenamiento |
-| `src/nnue` | Red neuronal: inferencia AVX2, acumuladores, formato de datos |
-| `src/train` | Entrenador de la red en CPU, usado hasta gen4 |
-| `src/search` | Búsqueda, hilos, tabla de transposición, historiales, tiempo |
-| `src/uci` | Protocolo UCI y benchmark |
+| `src/core` | Types, bitboards, attack tables (PEXT or magics), Zobrist keys |
+| `src/board` | Immutable position, FEN, move generation, SEE, perft |
+| `src/eval` | Classical evaluation, used as a fallback and to bootstrap training |
+| `src/nnue` | Neural network: AVX2 inference, accumulators, data format |
+| `src/train` | CPU network trainer, used up to gen4 |
+| `src/search` | Search, threads, transposition table, histories, time |
+| `src/uci` | UCI protocol and benchmark |
 | `tools` | `datagen`, `train`, `match`, `solve`, `netcheck`, `tune_pst`, `embed_net` |
-| `scripts` | Compilación, ciclo de autojuego, ajuste de parámetros, comparación de código |
-| `training` | Receta de la red actual: entrenador para bullet, conversión y calibración |
-| `nets` | La red que se integra en el ejecutable |
-| `tests` | Tests unitarios y de propiedades |
+| `scripts` | Building, self-play cycle, parameter tuning, code comparison |
+| `training` | Recipe for the current network: trainer for bullet, conversion and calibration |
+| `nets` | The network embedded in the executable |
+| `tests` | Unit and property tests |
 
-## Decisiones de diseño
+## Design decisions
 
-### Posición inmutable (copy-make)
+### Immutable position (copy-make)
 
-Aplicar una jugada crea una posición nueva; la original nunca cambia. La búsqueda escribe
-cada posición en su pila, de modo que no hace falta deshacer jugadas. Copiar unos 200 bytes
-por nodo cuesta poco y elimina una clase entera de errores de estado. También hace trivial
-que cada hilo trabaje por su cuenta.
+Making a move creates a new position; the original never changes. The search writes each position
+on its stack, so there is no need to undo moves. Copying about 200 bytes per node costs little and
+removes a whole class of state bugs. It also makes it trivial for each thread to work on its own.
 
-### Jugadas pseudo-legales y generación por etapas
+### Pseudo-legal moves and staged generation
 
-El generador produce jugadas pseudo-legales por etapas: primero capturas y después jugadas
-tranquilas. `MovePicker` entrega la jugada de la tabla hash, las capturas buenas, las
-refutaciones y por último el resto. Si una jugada temprana produce un corte, las demás ni
-se generan. La legalidad se comprueba justo antes de jugar, usando las clavadas que cada
-posición ya tiene calculadas.
+The generator produces pseudo-legal moves in stages: captures first, then quiet moves. `MovePicker`
+yields the hash move, the good captures, the refutations and finally the rest. If an early move
+produces a cutoff, the rest are not even generated. Legality is checked right before a move is
+played, using the pins that each position has already computed.
 
-### Tabla de transposición sin bloqueos
+### Lockless transposition table
 
-Cada entrada son dos enteros atómicos de 64 bits: los datos y `clave XOR datos`. Si dos
-hilos escriben a la vez y una lectura mezcla mitades, la comprobación falla y la entrada se
-ignora. Las operaciones `relaxed` compilan a instrucciones normales, así que no hay coste
-y tampoco hay carrera de datos desde el punto de vista del estándar.
+Each entry is two atomic 64-bit integers: the data and `key XOR data`. If two threads write at once
+and a read mixes halves, the check fails and the entry is ignored. The `relaxed` operations compile
+to ordinary instructions, so there is no cost, and there is no data race either as far as the
+standard is concerned.
 
 ### Lazy SMP
 
-Todos los hilos ejecutan la misma búsqueda iterativa y comparten solo la tabla de
-transposición. Al terminar, votan la mejor jugada según profundidad y puntuación. Con reloj
-real, 4 hilos ganan a 1 hilo por +151 ± 53 Elo.
+All threads run the same iterative search and share only the transposition table. When they finish,
+they vote for the best move by depth and score. With a real clock, 4 threads beat 1 thread by
++151 ± 53 Elo.
 
-### Tiempo con el reloj bajo
+### Time management on a low clock
 
-Cada jugada tiene un objetivo, que se ajusta según lo estable que sea la mejor jugada, y un
-límite duro que la búsqueda comprueba cada 1024 nodos. Aun así, el sistema puede retrasar un
-hilo: se midió un exceso de 16 ms sobre el límite, casi un tic del temporizador de Windows
-(15,6 ms), con solo 86 ms en el reloj. Por eso el límite duro deja siempre un 30 % del reloj y
-un margen fijo. Perder una partida por tiempo cuesta mucho más que pensar un poco menos.
+Each move has a target, which adjusts to how stable the best move is, and a hard limit that the
+search checks every 1024 nodes. Even so, the system can delay a thread: an overrun of 16 ms past the
+limit was measured, almost one Windows timer tick (15.6 ms), with only 86 ms on the clock. That is
+why the hard limit always keeps 30% of the clock and a fixed margin. Losing a game on time costs
+much more than thinking a little less.
 
-| Margen mínimo de reloj en cada control | Antes | Después |
+| Minimum clock margin at each time control | Before | After |
 |---|---|---|
-| 1 s + 0,01 | 13 ms | 29 ms |
-| 5 s + 0,05 | 10 ms | 47 ms |
+| 1 s + 0.01 s | 13 ms | 29 ms |
+| 5 s + 0.05 s | 10 ms | 47 ms |
 
-El cambio no cuesta fuerza: +5 ± 15 Elo contra la versión anterior a 1 s + 0,01, donde más
-actúa. Antes de él, una de 200 partidas terminó con una anomalía cuyo motivo no quedó guardado;
-no se repitió en las 3800 siguientes y `match` ahora registra el contexto completo de cada una.
+The change costs no strength: +5 ± 15 Elo against the previous version at 1 s + 0.01 s, where it
+acts the most. Before it, one game out of 200 ended with an anomaly whose cause was not recorded; it
+did not happen again in the next 3800, and `match` now records the full context of each one.
 
-Sin incremento hace falta algo más. Repartir una fracción del reloj lo acerca a cero, y cada jugada
-cuesta unos milisegundos aunque no se piense, por los retrasos de la interfaz y del sistema. Por
-eso, si el incremento no cubre `Move Overhead`, se guarda la diferencia multiplicada por 50 jugadas:
-500 ms con los valores por defecto. La reserva no pasa de 500 ms o de la mitad del reloj, lo que sea
-mayor, para que un margen grande no deje sin pensar toda la partida. Con un incremento que cubra
-`Move Overhead`, o con control de jugadas, no hay reserva.
+Without increment, something more is needed. Handing out a fraction of the clock move after move
+brings it close to zero, and every move costs a few milliseconds even without thinking, because of
+GUI and system delays. So, if the increment does not cover `Move Overhead`, the difference
+multiplied by 50 moves is kept in reserve: 500 ms with the default values. The reserve does not go
+beyond 500 ms or half the clock, whichever is greater, so that a large margin does not leave the
+whole game without thinking time. With an increment that covers `Move Overhead`, or with a
+set number of moves per time control, there is no reserve.
 
-Con menos de 100 ms para la jugada, el motor solo envía el resultado final. En una posición sencilla
-completa decenas de iteraciones en pocos milisegundos, y la interfaz puede tardar más en leer esas
-líneas que el motor en escribirlas: esa demora se descuenta de su reloj. En un registro detallado de
-Cute Chess, con `MultiPV` 3, la lectura iba unos 60 ms por detrás del motor.
+With less than 100 ms for the move, the engine only sends the final result. In a simple position it
+completes dozens of iterations in a few milliseconds, and the GUI can take longer to read those
+lines than the engine takes to write them: that delay is deducted from the engine's clock. In a
+detailed Cute Chess log, with `MultiPV` 3, reading lagged about 60 ms behind the engine.
 
-## Búsqueda
+## Search
 
-Cada nodo sigue el mismo camino, separado en funciones pequeñas en `src/search/search.cpp`:
+Every node follows the same path, split into small functions in `src/search/search.cpp`:
 
-1. **Entrada** (`enter_node`): tablas por repetición, regla de 50 jugadas, material
-   insuficiente, poda por distancia al mate. También reconoce una repetición que se puede
-   forzar con una sola jugada, antes de jugarla (`has_upcoming_repetition`).
-2. **Tabla hash** (`probe_tt`): corte directo si la entrada es lo bastante profunda.
-3. **Evaluación estática** (`compute_static_eval`): red o evaluación clásica, ajustada con
-   el historial de corrección. Si el padre redujo este nodo y la evaluación dice que la reducción
-   fue excesiva o escasa, la profundidad se corrige en un ply (`adjust_depth_in_hindsight`).
-4. **Podas previas** (`forward_prune`, `probcut`): razoring, futilidad inversa, jugada nula
-   con verificación, reducción interna y ProbCut.
-5. **Bucle de jugadas** (`move_loop`): poda por conteo, futilidad, SEE e historial;
-   extensiones singulares, dobles, triples y negativas; reducciones tardías (LMR) con
-   re-búsqueda; ventana nula (PVS).
-6. **Cierre** (`finish_node`): actualiza historiales, tabla hash e historial de corrección.
-   Fuera de la variante principal, un corte se acerca a beta antes de guardarse.
+1. **Entry** (`enter_node`): draws by repetition, the 50-move rule, insufficient material, mate
+   distance pruning. It also recognizes a repetition that can be forced with a single move, before
+   that move is played (`has_upcoming_repetition`).
+2. **Hash table** (`probe_tt`): an immediate cutoff if the entry is deep enough.
+3. **Static evaluation** (`compute_static_eval`): network or classical evaluation, adjusted with the
+   correction history. If the parent reduced this node and the evaluation says the reduction was too
+   large or too small, the depth is corrected by one ply (`adjust_depth_in_hindsight`).
+4. **Early pruning** (`forward_prune`, `probcut`): razoring, reverse futility, null move with
+   verification, internal reduction and ProbCut.
+5. **Move loop** (`move_loop`): move-count, futility, SEE and history pruning; singular, double,
+   triple and negative extensions; late-move reductions (LMR) with re-search; null window (PVS).
+6. **Exit** (`finish_node`): updates the histories, the hash table and the correction history.
+   Outside the principal variation, a cutoff score is pulled toward beta before it is stored.
 
-La búsqueda de quietud (`qsearch`) resuelve las capturas pendientes para que la evaluación
-se aplique solo a posiciones tranquilas.
+Quiescence search (`qsearch`) resolves pending captures so that the evaluation is applied only to
+quiet positions.
 
-Historiales: mariposa (origen-destino) separada según si el origen y el destino están atacados,
-capturas, continuación a 1, 2, 4 y 6 medias jugadas, estructura de peones, jugadas asesinas,
-respuesta a la jugada anterior y corrección de la evaluación por peones, piezas menores, resto de
-piezas y las dos últimas jugadas.
+Histories: butterfly (from-to) split by whether the origin and destination squares are attacked,
+captures, continuation at 1, 2, 4 and 6 plies, pawn structure, killer moves, counter moves, and
+evaluation correction by pawns, minor pieces, non-pawn pieces and the last two moves.
 
-Cuando la corrección mueve mucho la evaluación, la búsqueda se fía menos de ella: la futilidad
-inversa pide más margen y las reducciones bajan.
+When the correction moves the evaluation a lot, the search trusts the evaluation less: reverse
+futility asks for a larger margin and reductions shrink.
 
-### Ideas de otros motores
+### Ideas from other engines
 
-En la 0.11, un subagente leyó la búsqueda de Reckless, PlentyChess, Obsidian, Alexandria, Stormphrax,
-Viridithas, Caissa y Berserk, contó en otros seis cuántos usaban cada idea y las describió en
-palabras. El código se escribió desde esas descripciones, sin copiar el ajeno, y los números se
-ajustaron aquí. Cada tanda se midió a 40 000 nodos por jugada contra la búsqueda sin ella, con las
-anteriores aceptadas ya incluidas y un SPRT con hipótesis de 0 y 5 Elo:
+For 0.11, a subagent read the search code of Reckless, PlentyChess, Obsidian, Alexandria,
+Stormphrax, Viridithas, Caissa and Berserk, counted how many of six other engines used each idea,
+and described the ideas in words. The code was written from those descriptions, without copying
+theirs, and the numbers were tuned here. Each batch was measured at 40,000 nodes per move against
+the search without it, with the previously accepted batches already included, and an SPRT with
+hypotheses of 0 and 5 Elo:
 
-| Tanda | Ideas | Partidas | Elo | Decisión |
+| Batch | Ideas | Games | Elo | Decision |
 |---|---|---|---|---|
-| 1 | Corrección por las dos últimas jugadas y profundidad corregida a posteriori | 6000 | +6,6 ± 6,6 | Aceptada |
-| 2 | Historial con un ply más tras un corte claro, cortes acercados a beta, evasiones en quietud y cautela con correcciones grandes | 8000 | +4,0 ± 5,8 | Aceptada |
-| A | Historial separado por casillas atacadas y repeticiones que se pueden forzar | 1657 | **+25,8 ± 12,4** | Aceptada |
-| B | Cinco retoques de la tabla hash, la jugada nula, la reducción interna, las extensiones y la aspiración | 1844 | −19,8 ± 12,1 | Rechazada |
-| C | Sustitución en la tabla hash y margen singular | 3560 | +2,3 ± 8,4 | Descartada |
-| Escala | Evaluación escalada por el material | 7492 | −2,7 ± 5,8 | Rechazada |
+| 1 | Correction by the last two moves and depth corrected in hindsight | 6000 | +6.6 ± 6.6 | Accepted |
+| 2 | History update with one extra ply of depth after a clear cutoff, cutoffs pulled toward beta, evasions in quiescence and caution with large corrections | 8000 | +4.0 ± 5.8 | Accepted |
+| A | History split by attacked squares and repetitions that can be forced | 1657 | **+25.8 ± 12.4** | Accepted |
+| B | Five tweaks to the hash table, the null move, internal reduction, extensions and aspiration | 1844 | −19.8 ± 12.1 | Rejected |
+| C | Hash table replacement and singular margin | 3560 | +2.3 ± 8.4 | Discarded |
+| Scaling | Evaluation scaled by material | 7492 | −2.7 ± 5.8 | Rejected |
 
-Las tandas 1 y 2 no llegaron al umbral del SPRT, pero iban a favor y se aceptaron de forma
-provisional: la versión completa se midió después contra la 0.10.0. La C tampoco llegó y se descartó
-porque no demostraba nada y complicaba el código. La escala por material, que usan 10 de los 14,
-terminó el SPRT del lado del 0: aquí no mejora. Las tandas B y C y la escala se quitaron. Sumar los
-resultados exagera la mejora: medidas juntas, con los parámetros del nuevo ajuste y la red de la
-0.10.0 en ambos bandos, ganan a la 0.10.0 por +33,7 ± 9,4 Elo en 3000 partidas, frente a unos +48
-de la suma. La versión final, con reloj, está en [Fuerza de la 0.11](#fuerza-de-la-011).
+Batches 1 and 2 did not reach the SPRT threshold, but they were leaning positive and were accepted
+provisionally: the complete version was measured afterwards against 0.10.0. C did not reach it
+either, and it was discarded because it proved nothing and complicated the code. Material scaling,
+which 10 of the 14 use, ended the SPRT on the 0 side: here it brings no gain. Batches B and C and
+the scaling were removed. Adding up the results exaggerates the gain: measured together, with the
+parameters of the new tuning and the 0.10.0 network on both sides, they beat 0.10.0 by
++33.7 ± 9.4 Elo in 3000 games, against about +48 from the sum. The final version, with a clock, is
+in [Strength of 0.11](#strength-of-011).
 
-De dónde sale cada idea. "Los 14" son los motores que se estudiaron, sin contar Stockfish:
+Where each idea comes from. "The 14" are the engines that were studied, not counting Stockfish:
 
-- **Corrección por las dos últimas jugadas** (`stats.cpp`): 11 de los 14, entre ellos Obsidian,
-  Reckless, PlentyChess, Alexandria, Stormphrax, Viridithas y Berserk.
-- **Profundidad corregida a posteriori** (`adjust_depth_in_hindsight`): Reckless, Stormphrax,
-  Viridithas, Berserk, Alexandria y PlentyChess.
-- **Historial con un ply más tras un corte claro** (`update_cutoff_stats`): siete de los ocho que se
-  leyeron a fondo.
-- **Corte acercado a beta al cerrar el nodo** (`finish_node`): Stormphrax, Viridithas, Caissa,
-  PlentyChess y Halogen.
-- **En quietud, sin evasiones tranquilas tras una que no pierde, y corte acercado a beta**
-  (`qsearch.cpp`): Obsidian, PlentyChess y Alexandria.
-- **Cautela con correcciones grandes**, en la futilidad inversa y en las reducciones: Obsidian,
-  Stormphrax, Viridithas y PlentyChess.
-- **Historial separado por casillas atacadas** (`history.h`): 8 de los 14, entre ellos Reckless,
-  PlentyChess, Stormphrax, Viridithas, Berserk, Caissa, Clover y Halogen.
-- **Repeticiones que se pueden forzar** (`cuckoo.cpp`, `has_upcoming_repetition`): 12 de los 14. El
-  algoritmo es de Marcel van Kervinck: una tabla cuckoo con las 3668 jugadas reversibles de pieza.
-- **Escala por material** (`Worker::evaluate`): 10 de los 14, entre ellos Obsidian, Alexandria y
+- **Correction by the last two moves** (`stats.cpp`): 11 of the 14, among them Obsidian, Reckless,
+  PlentyChess, Alexandria, Stormphrax, Viridithas and Berserk.
+- **Depth corrected in hindsight** (`adjust_depth_in_hindsight`): Reckless, Stormphrax, Viridithas,
+  Berserk, Alexandria and PlentyChess.
+- **History update with one extra ply of depth after a clear cutoff** (`update_cutoff_stats`):
+  seven of the eight that were read in depth.
+- **Cutoff pulled toward beta when the node exits** (`finish_node`): Stormphrax, Viridithas,
+  Caissa, PlentyChess and Halogen.
+- **In quiescence, no more quiet evasions after one that does not lose, and cutoff pulled toward
+  beta** (`qsearch.cpp`): Obsidian, PlentyChess and Alexandria.
+- **Caution with large corrections**, in reverse futility and in reductions: Obsidian, Stormphrax,
+  Viridithas and PlentyChess.
+- **History split by attacked squares** (`history.h`): 8 of the 14, among them Reckless,
+  PlentyChess, Stormphrax, Viridithas, Berserk, Caissa, Clover and Halogen.
+- **Repetitions that can be forced** (`cuckoo.cpp`, `has_upcoming_repetition`): 12 of the 14. The
+  algorithm is Marcel van Kervinck's: a cuckoo table with the 3668 reversible piece moves.
+- **Material scaling** (`Worker::evaluate`): 10 of the 14, among them Obsidian, Alexandria and
   Reckless.
-- **Tanda B:** cortes de la tabla hash según el tipo de nodo (Obsidian, Alexandria, Stormphrax,
-  Berserk, Reckless y Ethereal) y cuatro diferencias que el estudio señaló frente a varios motores:
-  jugada nula solo en nodos de corte, reducción interna también con entradas poco profundas, sin
-  extensión de jaque en la variante principal y un tope de tres plies en los fallos por arriba de la
-  aspiración.
-- **Tanda C:** sustituir una entrada de una búsqueda anterior aunque sea más profunda (Reckless y
-  Stormphrax) y margen singular doble en los nodos que fueron de la variante principal.
+- **Batch B:** hash table cutoffs depending on the node type (Obsidian, Alexandria, Stormphrax,
+  Berserk, Reckless and Ethereal) and four points where, as the study pointed out, Ayano differed
+  from several engines: null move only at cut nodes, internal reduction also with shallow entries,
+  no check extension in the principal variation, and a three-ply cap on aspiration fail-highs.
+- **Batch C:** replacing an entry from an earlier search even if it is deeper (Reckless and
+  Stormphrax), and a double singular margin at nodes that were in the principal variation.
 
-### Ajuste de los parámetros
+### Parameter tuning
 
-Los números de la búsqueda están en `src/search/params.h`. Los que tienen margen para moverse, 35
-al principio y 39 en la 0.11, se ajustaron con SPSA ([scripts/spsa.py](../scripts/spsa.py)): en
-cada iteración, dos copias del motor juegan con los parámetros desplazados en sentidos opuestos, y
-los valores avanzan hacia la que gana.
-Fueron 2500 iteraciones de 8 partidas a 30 000 nodos por jugada, con la red gen3.
+The search's numbers are in `src/search/params.h`. Those with room to move, 35 at first and 39 in
+0.11, were tuned with SPSA ([scripts/spsa.py](../scripts/spsa.py)): in each iteration, two copies of
+the engine play with the parameters shifted in opposite directions, and the values move toward the
+one that wins. The run was 2500 iterations of 8 games at 30,000 nodes per move, with the gen3
+network.
 
-SPSA mueve los parámetros aunque no haya nada que ganar, así que solo cuenta lo que se midió
-después, en matches aparte con otras aperturas. La red es gen3 en los dos bandos:
+SPSA moves the parameters even when there is nothing to gain, so only what was measured afterwards
+counts, in separate matches with other openings. The network is gen3 on both sides:
 
-| Nodos por jugada | Partidas | Resultado | Elo |
+| Nodes per move | Games | Result | Elo |
 |---|---|---|---|
-| 30 000, los del ajuste | 1000 | +351 =367 −282 | +24 ± 17 |
-| 200 000 | 600 | +181 =303 −116 | +38 ± 20 |
+| 30,000, as in the tuning | 1000 | +351 =367 −282 | +24 ± 17 |
+| 200,000 | 600 | +181 =303 −116 | +38 ± 20 |
 
-Los mayores cambios podan más las jugadas tranquilas (`kFutilityBase` baja de 95 a 73), menos las
-capturas (`kCaptureFutilityPerDepth` sube de 190 a 232) y castigan más en los historiales a las
-jugadas que no cortaron (`kHistoryMalusScale` sube de 200 a 252). Ninguno llegó a sus límites.
+The largest changes prune quiet moves more (`kFutilityBase` drops from 95 to 73), captures less
+(`kCaptureFutilityPerDepth` rises from 190 to 232), and in the histories penalize more the moves that
+did not cause a cutoff (`kHistoryMalusScale` rises from 200 to 252). None reached its bounds.
 
-Para la 0.11 se repitió con la red b1 y la búsqueda de la 0.10.0: otras 2500 iteraciones de 8
-partidas a 30 000 nodos, en 4 h 37 min. Contra los valores anteriores, a 40 000 nodos, los nuevos
-ganan por +1321 =1859 −1171, **+12,0 ± 7,8 Elo** en 4351 partidas. Cambiaron 34 valores, casi todos
-menos de un 10 %. Los mayores: `kHistoryMalusMax` baja de 1255 a 790, `kFutilityBase` de 73 a 62,
-`kRfpMargin` de 74 a 64 y `kLmrBase` de 76 a 68, y `kHistoryBonusMax` sube de 1746 a 1992.
+For 0.11 it was repeated with the b1 network and the 0.10.0 search: another 2500 iterations of 8
+games at 30,000 nodes, in 4 h 37 min. Against the previous values, at 40,000 nodes, the new ones win
+by +1321 =1859 −1171, **+12.0 ± 7.8 Elo** in 4351 games. 34 values changed, almost all by less than
+10%. The largest: `kHistoryMalusMax` drops from 1255 to 790, `kFutilityBase` from 73 to 62,
+`kRfpMargin` from 74 to 64 and `kLmrBase` from 76 to 68, and `kHistoryBonusMax` rises from 1746 to
+1992.
 
-Al final de la 0.11 se repitió sobre el código definitivo, con las ideas nuevas y la red c1: 2000
-iteraciones de 8 partidas a 30 000 nodos con 39 parámetros, en 3 h 6 min. Contra los valores de la
-ronda anterior, a 40 000 nodos, los nuevos ganan por +1882 =2896 −1725, **+8,4 ± 6,3 Elo** en 6503
-partidas. Cambiaron 34 valores, casi todos menos de un 10 %. Los mayores:
-`kCorrectionContinuationWeight` baja de 64 a 50, `kHistoryMalusOffset` de 84 a 69 y
-`kHistoryBoostMargin` de 90 a 77, y `kCaptureFutilityBase` sube de 208 a 232.
+At the end of 0.11 it was repeated on the final code, with the new ideas and the c1 network: 2000
+iterations of 8 games at 30,000 nodes with 39 parameters, in 3 h 6 min. Against the values from the
+previous round, at 40,000 nodes, the new ones win by +1882 =2896 −1725, **+8.4 ± 6.3 Elo** in 6503
+games. 34 values changed, almost all by less than 10%. The largest:
+`kCorrectionContinuationWeight` drops from 64 to 50, `kHistoryMalusOffset` from 84 to 69 and
+`kHistoryBoostMargin` from 90 to 77, and `kCaptureFutilityBase` rises from 208 to 232.
 
-Cada red nueva se calibra para que sus evaluaciones midan como las de la anterior, porque los
-márgenes de poda se ajustaron con ellas: ver [Red NNUE](#red-nnue).
+Each new network is calibrated so that its evaluations measure like those of the previous one,
+because the pruning margins were tuned with those: see [NNUE network](#nnue-network).
 
-## Red NNUE
+## NNUE network
 
 ```
-768 entradas por perspectiva (pieza x casilla, reflejadas), en 8 cubetas según el rey propio
-   -> capa oculta de 1024 neuronas con SCReLU, una por cada perspectiva
-   -> 2048 valores -> 1 salida, elegida entre 8 cubetas según las piezas que quedan
+768 inputs per perspective (piece x square, mirrored), in 8 buckets by its own king
+   -> hidden layer of 1024 neurons with SCReLU, one per perspective
+   -> 2048 values -> 1 output, chosen from 8 buckets by the pieces left
 ```
 
-* **Dos perspectivas:** la red ve el tablero desde cada bando, siempre con el bando propio
-  abajo. La primera mitad de la salida corresponde a quien tiene el turno.
-* **Reflejo horizontal:** si el rey de una perspectiva está en las columnas e-h, su tablero
-  se refleja. La red solo aprende posiciones con el rey en el flanco de dama, y necesita
-  menos datos para generalizar.
-* **Cubetas de rey:** cada perspectiva usa otros pesos según dónde esté su rey. Son ocho, y
-  distinguen más donde el rey pasa la mayor parte de la partida: una por cada casilla de la primera
-  fila, dos en la segunda, una para las filas tercera y cuarta, y otra para el resto. Al entrenar,
-  un conjunto de pesos común a todas reparte lo que no depende del rey; al guardar la red se suma
-  a cada cubeta, así que el motor no lo ve.
-* **Actualización incremental:** una jugada cambia de dos a cuatro entradas, así que la capa
-  oculta se actualiza con sumas y restas de filas. El cálculo es perezoso: solo se hace para
-  nodos que se evalúan de verdad, partiendo del antepasado más cercano ya calculado.
-* **Caché de recálculo:** si el rey cambia de cubeta o de flanco, cambian todas las entradas de esa
-  perspectiva. Cada hilo guarda la última suma vista para cada perspectiva, cubeta y flanco, con sus
-  piezas, y solo corrige las que difieren.
-* **Cuantización:** enteros de 16 bits con escalas 255 y 64. El producto `x * w` cabe en 16
-  bits, lo que permite calcular `x² * w` con `_mm256_madd_epi16`. La suma final se hace en 64 bits,
-  porque con pesos extremos, que el formato admite, no cabe en 32.
-* **Escala propia:** cada archivo de red guarda los centipeones por unidad de salida. Los márgenes
-  de poda de la búsqueda se ajustaron con gen3, así que cada red nueva se calibra para que sus
-  evaluaciones midan parecido. La actual, c1, usa 144: frente a b1, en 702 posiciones, la pendiente
-  da 141, la desviación da 144 y la correlación es de 0,980. b1 usaba 155 (145 y 163 frente a gen4,
-  con una correlación de 0,915). No se ha medido con partidas si otro valor rinde más.
+* **Two perspectives:** the network sees the board from each side, always with its own side at the
+  bottom. The first half of the output corresponds to the side to move.
+* **Horizontal mirroring:** if a perspective's king is on files e-h, its board is mirrored. The
+  network only learns positions with the king on the queenside, and needs less data to generalize.
+* **King buckets:** each perspective uses different weights depending on where its king is. There
+  are eight, and they are finer where the king spends most of the game: one for each square of the
+  first rank, two on the second, one for the third and fourth ranks, and another for the rest. In
+  training, a set of weights common to all buckets shares out what does not depend on the king;
+  when the network is saved, it is added to each bucket, so the engine does not see it.
+* **Incremental updates:** a move changes two to four inputs, so the hidden layer is updated by
+  adding and subtracting rows. The computation is lazy: it is only done for nodes that are actually
+  evaluated, starting from the nearest ancestor already computed.
+* **Refresh cache:** if the king changes bucket or flank, all the inputs of that perspective change.
+  Each thread keeps the last sum seen for each perspective, bucket and flank, with its pieces, and
+  only corrects the ones that differ.
+* **Quantization:** 16-bit integers with scales 255 and 64. The product `x * w` fits in 16 bits,
+  which allows computing `x² * w` with `_mm256_madd_epi16`. The final sum is done in 64 bits,
+  because with extreme weights, which the format allows, it does not fit in 32.
+* **Per-network scale:** each network file stores the centipawns per output unit. The search's
+  pruning margins were tuned with gen3, so each new network is calibrated so that its evaluations
+  measure similarly. The current one, c1, uses 144: against b1, on 702 positions, the slope gives
+  141, the deviation gives 144 and the correlation is 0.980. b1 used 155 (145 and 163 against gen4,
+  with a correlation of 0.915). Whether another value performs better has not been measured with
+  games.
 
-Al cargar otra red con `EvalFile` se vacían la tabla hash y las correcciones, porque lo aprendido con
-una red no vale para otra. El motor carga también redes con una cabeza más profunda: ver
-[Cabeza profunda](#cabeza-profunda-experimental).
+Loading another network with `EvalFile` clears the hash table and the corrections, because what was
+learned with one network does not apply to another. The engine also loads networks with a deeper
+head: see [Deep head](#deep-head-experimental).
 
-## Cómo se entrena la red
+## How the network is trained
 
-La red actual se entrena en GPU con datos de Leela Chess Zero. Hasta la 0.9.1, las redes, de gen0 a
-gen4, aprendieron solo de partidas propias. Se pasó a datos externos porque 10 partidas en Lichess,
-analizadas con Stockfish, apuntaron a que el límite era el criterio de la evaluación, y este equipo
-genera unos 115 millones de posiciones al día, muy lejos de los 3000 millones de esos datos.
+The current network is trained on a GPU with Leela Chess Zero data. Up to 0.9.1, the networks, gen0
+to gen4, learned only from the engine's own games. The switch to external data came because 10
+games on Lichess, analyzed with Stockfish, pointed to the evaluation's judgment as the limit, and
+this machine generates about 115 million positions a day, far from the 3 billion in that data.
 
-### Red actual, con datos de Leela
+### Current network, with Leela data
 
-La receta completa está en [training/README.md](../training/README.md).
+The full recipe is in [training/README.md](../training/README.md).
 
-- **Datos de c1, la red actual:** la ejecución de prueba T80 de Leela Chess Zero, enero de 2024, en
-  [`linrock/test80-2024`](https://huggingface.co/datasets/linrock/test80-2024), ya convertida a
-  binpack y filtrada (`min-v2.v6`): un archivo de 9,2 GB.
-- **Datos de b1, la red de la 0.10.0:** el ciclo T91 de Leela Chess Zero, de enero a mayo de 2026.
-  xu-shawn lo empaquetó en formato binpack, y Adam Twiss lo minimizó y lo filtró con el fork de
-  Stockfish de linrock, en
+- **Data for c1, the current network:** Leela Chess Zero's T80 test run, January 2024, in
+  [`linrock/test80-2024`](https://huggingface.co/datasets/linrock/test80-2024), already converted to
+  binpack and filtered (`min-v2.v6`): a 9.2 GB file.
+- **Data for b1, the 0.10.0 network:** Leela Chess Zero's T91 cycle, from January to May 2026.
+  xu-shawn packaged it in binpack format, and Adam Twiss minimized and filtered it with linrock's
+  Stockfish fork, in
   [`adamtwiss/t91-binpacks-filtered`](https://huggingface.co/datasets/adamtwiss/t91-binpacks-filtered):
-  4440 millones de posiciones, 3080 millones de ellas entrenables. Su autor avisa de que en sus
-  pruebas daban redes unos 100 Elo más flojas que los datos de T80 en igual cantidad. Aquí, con la
-  misma receta, c1 ganó a b1 por unos 26 Elo.
-- **Entrenador:** [bullet](https://github.com/jw1912/bullet), en una NVIDIA RTX 3060 de 12 GB. Los
-  320 superlotes tardaron 6 h 40 min con b1 y 7 h 6 min con c1, a 1,2 o 1,3 millones de posiciones
-  por segundo.
-- **Objetivo:** mezcla de la evaluación de los datos y del resultado de la partida, con un peso del
-  resultado que sube de 0,2 a 0,4. Con estos datos no se ha probado otra mezcla.
+  4.44 billion positions, 3.08 billion of them trainable. Its author warns that, in their tests, this
+  data gave networks about 100 Elo weaker than the same amount of T80 data. Here, with the same
+  recipe, c1 beat b1 by about 26 Elo.
+- **Trainer:** [bullet](https://github.com/jw1912/bullet), on a 12 GB NVIDIA RTX 3060. The 320
+  superbatches took 6 h 40 min for b1 and 7 h 6 min for c1, at 1.2 or 1.3 million positions per
+  second.
+- **Target:** a blend of the data's evaluation and the game result, with a result weight that rises
+  from 0.2 to 0.4. No other blend has been tried with this data.
 
-| Red | Datos | Superlotes | Resultado |
+| Network | Data | Superbatches | Result |
 |---|---|---|---|
-| a1 | T91, tres meses | 40 | Contra la 0.9.1 a 5 s + 0,05: +102 =69 −29, +133 ± 40 |
-| b1 | T91, cinco meses | 320 | Contra la 0.9.1 a 5 s + 0,05: +116 =67 −17, +189 ± 42 |
-| c1, la actual | T80, enero de 2024 | 320 | Contra b1 a 40 000 nodos: +584 =735 −453, +25,7 ± 12,4 |
+| a1 | T91, three months | 40 | Against 0.9.1 at 5 s + 0.05 s: +102 =69 −29, +133 ± 40 |
+| b1 | T91, five months | 320 | Against 0.9.1 at 5 s + 0.05 s: +116 =67 −17, +189 ± 42 |
+| c1, the current one | T80, January 2024 | 320 | Against b1 at 40,000 nodes: +584 =735 −453, +25.7 ± 12.4 |
 
-En duelo directo a 5 s + 0,05, b1 gana a a1 por +60 =116 −24, +63 ± 31 Elo, en dos tandas de 120 y
-80 partidas por un corte de luz. Ninguna de las dos se compiló con PGO para estos duelos. c1 y b1 se
-enfrentaron con la búsqueda de la 0.11 y los mismos parámetros, a igual número de nodos: tienen la
-misma arquitectura y la misma velocidad.
+Head to head at 5 s + 0.05 s, b1 beats a1 by +60 =116 −24, +63 ± 31 Elo, in two batches of 120 and
+80 games because of a power cut. Neither was built with PGO for these matches. c1 and b1 played each
+other with the 0.11 search and the same parameters, at an equal number of nodes: they have the same
+architecture and the same speed.
 
-En las primeras generaciones, con muchas menos posiciones, 1024 neuronas no ganaban a 512. Ahora, el
-conjunto de arquitectura y datos gana a la 0.9.1 pese a analizar un 16 % menos de nodos por segundo.
-Arquitectura y datos no se midieron por separado.
+In the first generations, with far fewer positions, 1024 neurons did not beat 512. Now, the
+combination of architecture and data beats 0.9.1 despite searching 16% fewer nodes per second.
+Architecture and data were not measured separately.
 
-### Cabeza profunda (experimental)
+### Deep head (experimental)
 
-El motor lee también redes con una cabeza más profunda, en el formato ENQ3. La capa oculta se
-multiplica por parejas, la neurona i por la i + 512, ambas recortadas, y en cada cubeta de salida
-siguen capas de 16, 32 y 1 neuronas. La primera usa pesos de 8 bits y solo recorre los grupos de 4
-entradas con algún valor distinto de cero; las otras dos van en coma flotante, sin FMA implícita,
-para que den lo mismo en todas las CPU. Sigue la idea del ejemplo `4_multi_layer` de bullet. En
-Tcheran, una cabeza así ganó unos 16 Elo (`NET.md`).
+The engine also reads networks with a deeper head, in the ENQ3 format. The hidden layer is
+multiplied in pairs, neuron i by neuron i + 512, both clipped, and in each output bucket layers of
+16, 32 and 1 neurons follow. The first uses 8-bit weights and only goes through the groups of 4
+inputs that have some nonzero value; the other two are in floating point, without implicit FMA, so
+that they give the same result on every CPU. It follows the idea of bullet's `4_multi_layer`
+example. In Tcheran, a head like this gained about 16 Elo (`NET.md`).
 
-La primera, d1, se entrenó con T80 de enero y febrero de 2024: 320 superlotes en 7 h 47 min. Frente a
-c1, su escala da 135 por pendiente y 152 por desviación, con una correlación de 0,903, y se usó 152.
-Analiza el 81 % de los nodos por segundo de c1, así que a igual tiempo juega con 32 270 nodos por
-cada 40 000:
+The first one, d1, was trained on T80 from January and February 2024: 320 superbatches in
+7 h 47 min. Against c1, its scale comes out at 135 by slope and 152 by deviation, with a
+correlation of 0.903, and 152 was used. It searches 81% of c1's nodes per second, so at equal time
+it plays with 32,270 nodes for every 40,000:
 
-| d1 contra c1, ambas con la búsqueda de la 0.11 | Partidas | Resultado | Elo |
+| d1 vs c1, both with the 0.11 search | Games | Result | Elo |
 |---|---|---|---|
-| A igual número de nodos, 40 000 | 1200 | +369 =540 −291 | +22,6 ± 14,6 |
-| A igual tiempo | 1521 | +362 =697 −462 | −22,9 ± 12,9 |
+| At an equal number of nodes, 40,000 | 1200 | +369 =540 −291 | +22.6 ± 14.6 |
+| At equal time | 1521 | +362 =697 −462 | −22.9 ± 12.9 |
 
-La red es mejor, pero a este ritmo su lentitud cuesta más de lo que gana, así que la integrada sigue
-siendo c1. Una evaluación mejor pesa más cuanto más profunda es la búsqueda, y con más tiempo d1
-podría quedar a la par o por delante; no se ha medido. La receta está en
-[training/README.md](../training/README.md#cabeza-profunda-experimental).
+The network is better, but at this time control its slowness costs more than it gains, so the
+embedded one is still c1. A better evaluation matters more the deeper the search, and with more
+time d1 could draw level or pull ahead; this has not been measured. The recipe is in
+[training/README.md](../training/README.md#deep-head-experimental).
 
-### Generaciones anteriores, con partidas propias
+### Earlier generations, from self-play
 
 ```
-evaluación clásica -> partidas contra sí mismo -> red 1 -> más partidas -> red 2 -> ...
+classical evaluation -> games against itself -> network 1 -> more games -> network 2 -> ...
 ```
 
-1. `datagen` juega partidas desde aperturas aleatorias con un límite de nodos y guarda las
-   posiciones tranquilas junto con la evaluación de la búsqueda y el resultado final.
-2. `train` ajusta la red para predecir `sigmoide(evaluación / K)`. Usa Adam y varios hilos:
-   la entrada dispersa hace que la CPU baste para la arquitectura de entonces, con 768 entradas y
-   512 neuronas.
-3. `match` comprueba con partidas que la red nueva es más fuerte que la anterior.
+1. `datagen` plays games from random openings with a node limit and saves the quiet positions
+   together with the search evaluation and the final result.
+2. `train` fits the network to predict `sigmoid(eval / K)`. It uses Adam and several threads: the
+   sparse input makes the CPU enough for the architecture of the time, with 768 inputs and 512
+   neurons.
+3. `match` checks with games that the new network is stronger than the previous one.
 
-Cada generación juega mejor que la anterior, por lo que produce datos mejores. Estas redes siguen
-en la etiqueta [v0.9.1](https://github.com/CloseNoJona/ayano/tree/v0.9.1/nets), porque el motor
-actual ya no las carga.
+Each generation plays better than the previous one, so it produces better data. These networks are
+kept in the [v0.9.1](https://github.com/CloseNoJona/ayano/tree/v0.9.1/nets) tag, because the
+current engine no longer loads them.
 
-| Red | Posiciones nuevas | Total de posiciones | Contra la anterior, a 10 000 nodos | Contra la anterior, a 5 s + 0,05 |
+| Network | New positions | Total positions | Against the previous one, at 10,000 nodes | Against the previous one, at 5 s + 0.05 s |
 |---|---|---|---|---|
-| gen1 | 5,1 millones | 7,9 millones | +126 ± 31 | Sin medir |
-| gen2 | 9,7 millones | 17,6 millones | +75 ± 29 | +111 ± 16 |
-| gen3 | 6,1 millones | 23,7 millones | +30 ± 29 | +39 ± 16 |
-| gen4 | 19,2 millones | 42,9 millones | +85 ± 19 | Sin medir sola |
+| gen1 | 5.1 million | 7.9 million | +126 ± 31 | Not measured |
+| gen2 | 9.7 million | 17.6 million | +75 ± 29 | +111 ± 16 |
+| gen3 | 6.1 million | 23.7 million | +30 ± 29 | +39 ± 16 |
+| gen4 | 19.2 million | 42.9 million | +85 ± 19 | Not measured on its own |
 
-La ventaja de gen2 sobre gen1 crece con el tiempo de reflexión: +75 ± 29 a 10 000 nodos,
-+90 ± 17 a 1 s + 0,01 y +111 ± 16 a 5 s + 0,05. Una evaluación mejor pesa más cuanto más
-profunda es la búsqueda, así que las pruebas rápidas la infravaloran.
+gen2's advantage over gen1 grows with thinking time: +75 ± 29 at 10,000 nodes, +90 ± 17 at
+1 s + 0.01 s and +111 ± 16 at 5 s + 0.05 s. A better evaluation matters more the deeper the search,
+so fast tests underestimate it.
 
-gen3 mejora menos que gen2. También aportó menos posiciones nuevas, pero no se ha medido cuánto
-pesó eso. A 10 000 nodos su ventaja apenas supera el margen de error; fueron las 1000 partidas
-con reloj las que la confirmaron. Contra Stockfish esa ventaja no se aprecia: ver
-[Fuerza contra Stockfish limitado](#fuerza-contra-stockfish-limitado).
+gen3 gains less than gen2 did. It also contributed fewer new positions, but how much that weighed
+has not been measured. At 10,000 nodes its advantage barely exceeds the margin of error; it was the
+1000 games with a clock that confirmed it. Against Stockfish that advantage does not show: see
+[Strength against limited Stockfish](#strength-against-limited-stockfish).
 
-gen4 da un salto mucho mayor: con la misma búsqueda en los dos bandos gana a gen3 por +85 ± 19 a
-10 000 nodos y por +87 ± 17 a 100 000. Es la generación que más posiciones aportó, lo que apunta a
-que los datos eran el freno, aunque no se ha aislado: también aprendió de partidas de una red mejor.
-Con reloj solo se midió el conjunto: gen4 con la búsqueda ajustada gana a gen3 con la búsqueda
-anterior por +113 ± 17 a 5 s + 0,05, con +456 =401 −143 en 1000 partidas. A diferencia de lo que
-pasó con gen3, esta mejora también se ve contra Stockfish: ver
-[Fuerza contra Stockfish limitado](#fuerza-contra-stockfish-limitado).
+gen4 takes a much bigger step: with the same search on both sides it beats gen3 by +85 ± 19 at
+10,000 nodes and by +87 ± 17 at 100,000. It is the generation that contributed the most positions,
+which suggests that data was the bottleneck, although this has not been isolated: it also learned
+from games of a better network. With a clock only the combination was measured: gen4 with the tuned
+search beats gen3 with the previous search by +113 ± 17 at 5 s + 0.05 s, with +456 =401 −143 in
+1000 games. Unlike what happened with gen3, this gain also shows against Stockfish: see
+[Strength against limited Stockfish](#strength-against-limited-stockfish).
 
-### Qué se midió al entrenar con partidas propias
+### What was measured when training on self-play
 
-Cada decisión se tomó jugando partidas, no mirando la pérdida del entrenamiento. Las cifras
-son de partidas a igual número de nodos, con margen de error del 95 %, salvo que se indique. Valen
-para aquellas redes y aquellos datos: no se han repetido con la red actual.
+Each decision was made by playing games, not by looking at the training loss. The figures come from
+games at an equal number of nodes, with a 95% error margin, unless stated otherwise. They hold for
+those networks and that data: they have not been repeated with the current network.
 
-| Pregunta | Resultado | Decisión |
+| Question | Result | Decision |
 |---|---|---|
-| ¿Mezclar el resultado de la partida en el objetivo? | Sin mezcla +142 ± 54 contra la evaluación clásica; con un 40 % de mezcla, −150 ± 56 | No mezclar |
-| ¿Faltaban datos? | Con la mitad de los datos, −166 ± 58 frente a −150: casi igual | No era la causa |
-| ¿Qué escala K? | K=140 gana a K=400 por +47 ± 41; K=100 y K=200 son indistinguibles de K=140 | K=200 |
-| ¿Mezclar el resultado con K calibrada? | −61 ± 43 contra K=400 sin mezcla, unos −108 respecto a K=140 sin mezcla | No mezclar |
-| ¿Cuántas neuronas? | 256: −23 ± 38. 1024: −22 ± 38 y un 25 % más lenta | 512 |
-| ¿Usar también datos de generaciones anteriores? | +126 ± 31 con todos, +113 ± 32 solo con los nuevos | Usar todos |
-| ¿Mezclar un 25 % del resultado con K=140, ya con más datos? | −3,5 ± 18 contra gen3 con 23,7 millones de posiciones, a 30 000 nodos; −2 ± 17 contra no mezclar con 42,9 millones, a 100 000 | No mezclar: ya no perjudica, pero tampoco mejora |
+| Blend the game result into the target? | Without blending, +142 ± 54 against the classical evaluation; with 40% blending, −150 ± 56 | Do not blend |
+| Was there too little data? | With half the data, −166 ± 58 against −150: almost the same | It was not the cause |
+| Which scale K? | K=140 beats K=400 by +47 ± 41; K=100 and K=200 are indistinguishable from K=140 | K=200 |
+| Blend the result with a calibrated K? | −61 ± 43 against K=400 without blending, about −108 relative to K=140 without blending | Do not blend |
+| How many neurons? | 256: −23 ± 38. 1024: −22 ± 38 and 25% slower | 512 |
+| Also use data from earlier generations? | +126 ± 31 with all of it, +113 ± 32 with only the new data | Use all of it |
+| Blend 25% of the result with K=140, now with more data? | −3.5 ± 18 against gen3 with 23.7 million positions, at 30,000 nodes; −2 ± 17 against no blending with 42.9 million, at 100,000 | Do not blend: it no longer hurts, but it does not help either |
 
-La primera red mezclaba el resultado y perdía por 150 Elo pese a tener una pérdida baja. Hay
-dos causas. La primera es de escala: en estas partidas una ventaja de 250 cp gana el 85 % de
-las veces, mientras que `sigmoide(x / 400)` predice un 65 %, así que la mezcla inflaba las
-evaluaciones y los márgenes de poda dejaban de tener sentido. La segunda es de cantidad: unos
-millones de posiciones vienen de pocas decenas de miles de partidas, y todas las de una
-partida comparten un único resultado, de modo que la red memoriza ruido. Con 42,9 millones de
-posiciones la mezcla ya no perjudica, pero aún no compensa.
+The first network blended in the result and lost by 150 Elo despite having a low loss. There are
+two causes. The first is scale: in these games a 250 cp advantage wins 85% of the time, while
+`sigmoid(x / 400)` predicts 65%, so blending inflated the evaluations and the pruning margins
+stopped making sense. The second is quantity: a few million positions come from a few tens of
+thousands of games, and all the positions of one game share a single result, so the network
+memorizes noise. With 42.9 million positions, blending no longer hurts, but it does not pay off
+yet.
 
-## Evaluación clásica
+## Classical evaluation
 
-Combina material, tablas de casillas, estructura de peones, movilidad, seguridad del rey y una
-interpolación entre medio juego y final. Solo se usa si no hay red, y sirvió para arrancar el
-entrenamiento. La red y ella nunca se mezclan: cada posición se evalúa con una u otra.
+It combines material, piece-square tables, pawn structure, mobility, king safety and an
+interpolation between middlegame and endgame. It is only used when there is no network, and it
+served to bootstrap training. It is never mixed with the network: each position is evaluated with
+one or the other.
 
-Sus tablas de material y casillas las genera `tools/tune_pst`. Parte de cero y ajusta una regresión
-logística para que la evaluación prediga la puntuación de la búsqueda, con 2 millones de posiciones
-de gen2 y gen3. Sustituyeron a las de PeSTO, con las que se jugaron las primeras partidas de
-entrenamiento.
+Its material and piece-square tables are generated by `tools/tune_pst`. It starts from scratch and
+fits a logistic regression so that the evaluation predicts the search score, with 2 million
+positions from gen2 and gen3. They replaced PeSTO's tables, with which the first training games were
+played.
 
-| Tablas | Error de predicción en validación | Partidas a 20 000 nodos |
+| Tables | Validation prediction error | Games at 20,000 nodes |
 |---|---|---|
-| PeSTO | 0,00996 | Referencia |
-| `tune_pst` | 0,00973 | +244 =115 −241: +2 ± 25 Elo |
+| PeSTO | 0.00996 | Baseline |
+| `tune_pst` | 0.00973 | +244 =115 −241: +2 ± 25 Elo |
 
-Predicen algo mejor y juegan igual. La huella `bench` no cambia, porque la búsqueda usa la red.
+They predict slightly better and play the same. The `bench` signature does not change, because the
+search uses the network.
 
-## Cómo se verifica
+## How it is verified
 
-| Comprobación | Qué garantiza |
+| Check | What it guarantees |
 |---|---|
-| Perft contra valores publicados | Reglas exactas: enroque, al paso, promoción, clavadas |
-| Hash incremental contra hash desde cero | Las claves no se desincronizan |
-| `gives_check` contra la posición resultante | La detección de jaques es exacta |
-| Acumulador incremental contra recálculo | La red evalúa igual por cualquier camino |
-| Gradiente contra diferencias finitas | La retropropagación es correcta |
-| Red cuantizada contra red flotante | La cuantización no altera la fórmula |
-| `training/convert_net.py` y `convert_deep_net.py` contra el motor | Una evaluación aparte, con las reglas del entrenador, da lo mismo que el motor |
-| Compilación con AddressSanitizer | No hay accesos inválidos a memoria |
-| Compilación con `AYANO_VERIFY_NNUE` | La red no se desincroniza durante una búsqueda real |
-| Compilación portable | El camino sin AVX2 ni PEXT también es correcto |
-| `bench` | Huella que detecta cambios involuntarios en la búsqueda |
-| `bench` en cada variante | Release, portable, AVX2 sin PEXT y PGO recorren los mismos nodos |
-| Compilación con g++ en Linux | Sus tres variantes pasan los tests y recorren los mismos nodos que con MSVC |
-| `scripts/similarity.py` contra 15 motores | Solo coinciden fragmentos de pocas líneas, un 0,5 % de los tokens |
-| `match` con SPRT | Cada mejora se confirma jugando, no por intuición |
-| `match` contra motores de la lista CCRL Blitz | Sitúa al motor en una escala externa |
-| `match` contra Stockfish limitado | Compara las versiones hasta la 0.9.0 con una regla fija |
-| Cute Chess contra Stockfish limitado | El protocolo, el reloj y las PV funcionan en un gestor externo |
+| Perft against published values | Exact rules: castling, en passant, promotion, pins |
+| Incremental hash against hash from scratch | Keys do not drift out of sync |
+| `gives_check` against the resulting position | Check detection is exact |
+| Incremental accumulator against recomputation | The network evaluates the same by any path |
+| Gradient against finite differences | Backpropagation is correct |
+| Quantized network against floating-point network | Quantization does not alter the formula |
+| `training/convert_net.py` and `convert_deep_net.py` against the engine | A separate evaluation, following the trainer's rules, gives the same as the engine |
+| AddressSanitizer build | No invalid memory accesses |
+| `AYANO_VERIFY_NNUE` build | The network does not drift out of sync during a real search |
+| Portable build | The path without AVX2 or PEXT is correct too |
+| `bench` | A signature that detects unintended changes in the search |
+| `bench` on each build variant | Release, portable, AVX2 without PEXT and PGO search the same nodes |
+| g++ build on Linux | Its three variants pass the tests and search the same nodes as with MSVC |
+| `scripts/similarity.py` against 15 engines | Only fragments of a few lines match, 0.5% of the tokens |
+| `match` with SPRT | Each improvement is confirmed by playing, not by intuition |
+| `match` against engines from the CCRL Blitz list | Places the engine on an external scale |
+| `match` against limited Stockfish | Compares the versions up to 0.9.0 against a fixed yardstick |
+| Cute Chess against limited Stockfish | The protocol, the clock and the PVs work in an external tournament manager |
 
-### Prueba en Cute Chess
+### Testing in Cute Chess
 
-Hasta la 0.9.0, el motor solo había jugado con `match`. Cute Chess 1.5.1 lo probó con incremento, con
-40 jugadas por control, con tiempo fijo por jugada, por profundidad y por nodos, desde posiciones
-FEN, con cuatro hilos, meditando en el turno rival y con las tres variantes de Windows. El rival fue
-Stockfish 19 limitado. Los ritmos son muy rápidos a propósito: aquí importan los fallos, no la fuerza.
+Up to 0.9.0, the engine had only played with `match`. Cute Chess 1.5.1 tested it with increment,
+with 40 moves per time control, with fixed time per move, by depth and by nodes, from FEN positions,
+with four threads, pondering on the opponent's time and with the three Windows builds. The opponent
+was limited Stockfish 19. The time controls are very fast on purpose: what matters here is bugs, not
+strength.
 
-La 0.9.0 jugó 342 partidas sin ninguna jugada ilegal, cuelgue ni desconexión, también en la interfaz
-gráfica, pero aparecieron tres fallos:
+0.9.0 played 342 games without a single illegal move, hang or disconnection, in the graphical
+interface too, but three bugs showed up:
 
-- **Perdía por tiempo sin incremento.** Ninguna medida publicada usaba ese ritmo. La causa y el
-  remedio están en [Tiempo con el reloj bajo](#tiempo-con-el-reloj-bajo).
-- **Enviaba jugadas ilegales en las PV.** Si la ventana nula devuelve un valor mayor o igual que beta
-  en un nodo PV, la búsqueda no se repite, y la línea heredaba restos de otra variante. Pasaba casi
-  siempre tras un mate, porque la poda por distancia al mate baja beta. Solo afectaba a lo que se
-  muestra, no a la jugada elegida. `match` no valida las PV; Cute Chess, sí.
-- **No aceptaba `debug` ni `register`.** Son comandos UCI, y respondía con un error inofensivo.
+- **It lost on time without increment.** No published measurement used that time control. The
+  cause and the fix are in [Time management on a low clock](#time-management-on-a-low-clock).
+- **It sent illegal moves in the PVs.** If the null window returns a value greater than or equal to
+  beta at a PV node, the search is not repeated, and the line inherited leftovers from another
+  variation. It happened almost always after a mate, because mate distance pruning lowers beta. It
+  only affected what is displayed, not the move chosen. `match` does not validate PVs; Cute Chess
+  does.
+- **It did not accept `debug` or `register`.** They are UCI commands, and it replied with a
+  harmless error.
 
-La 0.9.1 los corrige. Con ella se repitieron las pruebas, en 726 partidas:
+0.9.1 fixes them. The tests were repeated with it, in 726 games:
 
-| Prueba | 0.9.0 | 0.9.1 |
+| Test | 0.9.0 | 0.9.1 |
 |---|---|---|
-| Reloj agotado a 5 s por bando, sin incremento | 10 de 48 partidas | 0 de 48 |
-| Reloj agotado a 2 s por bando, sin incremento | 9 de 32 | 0 de 32 |
-| Reloj agotado a 1 s y a 30 s por bando, sin incremento | sin medir | 0 de 56 |
-| Avisos de PV ilegal | 202 en 338 partidas | 0 en 726 |
+| Ran out of time at 5 s per side, no increment | 10 of 48 games | 0 of 48 |
+| Ran out of time at 2 s per side, no increment | 9 of 32 | 0 of 32 |
+| Ran out of time at 1 s and at 30 s per side, no increment | not measured | 0 of 56 |
+| Illegal PV warnings | 202 in 338 games | 0 in 726 |
 
-Estas partidas sin incremento se jugaron sin el registro detallado de Cute Chess, porque ese registro
-retrasa la lectura y gasta reloj de los motores. En las 136 de la 0.9.1, Stockfish agotó el reloj 13
-veces.
+These games without increment were played without Cute Chess's detailed log, because that log
+delays reading and uses up the engines' clock. In the 136 games of 0.9.1, Stockfish ran out of time
+13 times.
 
-Contra la 0.9.0 compilada igual, a 5 s + 0,05 da +31 =131 −38 en 200 partidas, −12 ± 28 Elo: sin
-diferencia apreciable, como se esperaba. A 10 s sin incremento da +27 =57 −16 en 100 partidas,
-+38 ± 45 Elo. Ahí la 0.9.0 agotó el reloj 13 veces y la 0.9.1, ninguna.
+Against 0.9.0 built the same way, at 5 s + 0.05 s it scores +31 =131 −38 in 200 games,
+−12 ± 28 Elo: no appreciable difference, as expected. At 10 s without increment it scores
++27 =57 −16 in 100 games, +38 ± 45 Elo. There, 0.9.0 ran out of time 13 times and 0.9.1 never did.
 
-Queda un caso sin resolver: con `MultiPV` 3 a 3 s + 0,03, la 0.9.1 agotó el reloj 1 vez en 48, en
-tablas tras 185 jugadas. Sin interfaz, el motor responde en 1,4 ms con 15 ms en el reloj, así que el
-retraso parece venir de fuera; no se ha aislado. La interfaz gráfica solo se probó con la 0.9.0, y
-Arena y otras interfaces siguen sin probarse.
+One case remains unresolved: with `MultiPV` 3 at 3 s + 0.03 s, 0.9.1 ran out of time once in 48
+games, in a draw after 185 moves. Without a GUI, the engine replies in 1.4 ms with 15 ms on the
+clock, so the delay seems to come from outside; it has not been isolated. The graphical interface
+was only tested with 0.9.0, and Arena and other GUIs remain untested.
 
-La 0.10.0 cambia la red y la actualización de los acumuladores, así que se repitió la batería, sin
-la interfaz gráfica: 370 partidas con incremento, sin él, con control de jugadas, por tiempo fijo,
-profundidad y nodos, desde posiciones FEN, con cuatro hilos, meditando en el turno rival y con las
-tres variantes de Windows. No hubo jugadas ilegales, cuelgues ni avisos de PV ilegal, y no agotó el
-reloj en ninguna. En las 136 sin incremento, a 1, 2, 5 y 30 s por bando, Stockfish lo agotó 4 veces.
-Con `MultiPV` 3 a 3 s + 0,03 jugó 38 partidas sin agotarlo, pero ese caso no se ha corregido y
-puede repetirse.
+0.10.0 changes the network and the accumulator updates, so the battery was repeated, without the
+graphical interface: 370 games with increment, without it, with a set number of moves per time
+control, with fixed time, depth and nodes, from FEN positions, with four threads, pondering on the
+opponent's time and with the three Windows builds. There were no illegal moves, hangs or illegal PV
+warnings, and it did not run out of time in any of them. In the 136 without increment, at 1, 2, 5
+and 30 s per side, Stockfish ran out 4 times. With `MultiPV` 3 at 3 s + 0.03 s it played 38 games
+without running out, but that case has not been fixed and may happen again.
 
-La 0.11.0 cambia la búsqueda, así que se repitió la misma batería: 370 partidas sin jugadas ilegales,
-cuelgues ni avisos de PV ilegal, y sin agotar el reloj en ninguna, tampoco en las 38 con `MultiPV` 3.
-En las 136 sin incremento, Stockfish lo agotó 6 veces. Cute Chess anotó en tres jugadas mucho más
-tiempo del que el motor dice haber pensado, como 88 ms frente a 32. Medido aparte, con 70 ms en el
-reloj y 30 de incremento, la 0.11.0 y la 0.10.0 responden en 33 ms como mucho y envían la jugada a
-1 ms del último informe: el resto es retraso de la interfaz con su registro detallado.
+0.11.0 changes the search, so the same battery was repeated: 370 games without illegal moves, hangs
+or illegal PV warnings, and without running out of time in any of them, not even in the 38 with
+`MultiPV` 3. In the 136 without increment, Stockfish ran out 6 times. On three moves, Cute Chess
+recorded much more time than the engine says it thought, such as 88 ms against 32. Measured
+separately, with 70 ms on the clock and a 30 ms increment, 0.11.0 and 0.10.0 reply within 33 ms at
+most and send the move within 1 ms of their last report: the rest is GUI delay with its detailed
+log.
 
-### Fuerza de la 0.11
+### Strength of 0.11
 
-Contra el ejecutable publicado de la 0.10.0, los dos compilados con PGO, a 5 s + 0,05, con 64 MB de
-hash y cinco partidas a la vez sin nada más en el equipo, la 0.11.0 gana por +294 =539 −167,
-**+44,4 ± 14,6 Elo** en 1000 partidas. Ninguna se perdió por tiempo; el margen mínimo de reloj fue
-de 46 ms. Contra los rivales de la lista CCRL, en cambio, no se distingue de la 0.10.0: 3666 frente
-a 3659, una diferencia de +7, entre −35 y +50. El detalle está en
-[Fuerza en la escala CCRL Blitz](#fuerza-en-la-escala-ccrl-blitz).
+Against the published 0.10.0 executable, both built with PGO, at 5 s + 0.05 s, with 64 MB of hash
+and five games at a time with nothing else running on the machine, 0.11.0 wins by +294 =539 −167,
+**+44.4 ± 14.6 Elo** in 1000 games. None was lost on time; the minimum clock margin was 46 ms.
+Against the opponents from the CCRL list, however, it cannot be told apart from 0.10.0: 3666
+against 3659, a difference of +7, between −35 and +50. The details are in
+[Strength on the CCRL Blitz scale](#strength-on-the-ccrl-blitz-scale).
 
-| Cambio | Contra | Ritmo | Partidas | Elo |
+| Change | Against | Time control | Games | Elo |
 |---|---|---|---|---|
-| Red c1 | b1, con la búsqueda de la 0.11 | 40 000 nodos | 1772 | +25,7 ± 12,4 |
-| Ideas de otros motores y primer ajuste | 0.10.0, ambas con b1 | 40 000 nodos | 3000 | +33,7 ± 9,4 |
-| Segundo ajuste | El primero, ambos con c1 | 40 000 nodos | 6503 | +8,4 ± 6,3 |
-| Versión final | 0.10.0 publicada | 5 s + 0,05 | 1000 | **+44,4 ± 14,6** |
+| c1 network | b1, with the 0.11 search | 40,000 nodes | 1772 | +25.7 ± 12.4 |
+| Ideas from other engines and first tuning | 0.10.0, both with b1 | 40,000 nodes | 3000 | +33.7 ± 9.4 |
+| Second tuning | The first one, both with c1 | 40,000 nodes | 6503 | +8.4 ± 6.3 |
+| Final version | Published 0.10.0 | 5 s + 0.05 s | 1000 | **+44.4 ± 14.6** |
 
-Las pruebas a nodos fijos suman unos +68 y la versión final gana +44 con reloj. Sumar exagera, como
-ya pasó con las tandas de ideas, y la 0.11.0 analiza un 5 % menos de nodos por segundo: 1,80
-millones frente a 1,90 con `bench 18`, porque la búsqueda nueva hace más trabajo en cada nodo.
+The fixed-node tests add up to about +68, and the final version gains +44 with a clock. Adding up
+exaggerates, as already happened with the idea batches, and 0.11.0 searches 5% fewer nodes per
+second: 1.80 million against 1.90 with `bench 18`, because the new search does more work at each
+node.
 
-### Fuerza en la escala CCRL Blitz
+### Strength on the CCRL Blitz scale
 
-Desde la 0.10.0, la regla es la lista [CCRL Blitz](https://computerchess.org.uk/ccrl/404/) del 31 de
-octubre de 2026. Los motores jugaron a 120 s + 1 s, con un hilo y 64 MB de hash, desde aperturas al
-azar de 8 medias jugadas. `match` da la partida por ganada con 900 cp durante 8 medias jugadas, y por
-tablas con menos de 6 cp durante 12, desde la media jugada 80.
+Since 0.10.0, the yardstick is the [CCRL Blitz](https://computerchess.org.uk/ccrl/404/) list of
+31 October 2026. The engines played at 120 s + 1 s, with one thread and 64 MB of hash, from random
+8-ply openings. `match` adjudicates a game as won at 900 cp for 8 plies, and as a draw at less than
+6 cp for 12 plies, from ply 80 on.
 
-| Versión | Rival | Rating del rival | Partidas | Resultado | Diferencia | Rating que implica |
+| Version | Opponent | Opponent's rating | Games | Result | Difference | Implied rating |
 |---|---|---|---|---|---|---|
 | 0.11.0 | Clover 9.1 | 3726 | 100 | +9 =60 −31 | −78 ± 43 | 3648 |
 | 0.11.0 | Motor 0.9.0 | 3694 | 100 | +15 =67 −18 | −10 ± 39 | 3684 |
@@ -502,122 +508,124 @@ tablas con menos de 6 cp durante 12, desde la media jugada 80.
 | 0.9.1 | Frozenight 6.0.0 | 3361 | 100 | +52 =42 −6 | +173 ± 53 | 3534 |
 | 0.9.1 | Mantissa 3.7.2 | 3311 | 100 | +57 =33 −10 | +177 ± 60 | 3488 |
 
-Un ajuste por máxima verosimilitud, con las tablas como medio punto, busca el rating que mejor
-explica los resultados de cada versión. El intervalo del 95 % sale de remuestrear las partidas:
+A maximum-likelihood fit, with draws as half a point, finds the rating that best explains each
+version's results. The 95% interval comes from resampling the games:
 
-| Versión | Rating estimado | Intervalo del 95 % | Chi cuadrado |
+| Version | Estimated rating | 95% interval | Chi-squared |
 |---|---|---|---|
-| 0.11.0 | **3666** | De 3636 a 3694 | 1,45 con 1 grado de libertad |
-| 0.10.0 | **3659** | De 3627 a 3689 | 0,05 con 1 grado de libertad |
-| 0.9.1 | **3502** | De 3473 a 3535 | 2,09 con 2 grados de libertad |
+| 0.11.0 | **3666** | 3636 to 3694 | 1.45 with 1 degree of freedom |
+| 0.10.0 | **3659** | 3627 to 3689 | 0.05 with 1 degree of freedom |
+| 0.9.1 | **3502** | 3473 to 3535 | 2.09 with 2 degrees of freedom |
 
-Un solo rating explica bien los rivales de cada versión. De la 0.9.1 a la 0.10.0, la diferencia, de
-unos +157, concuerda con el duelo directo a 5 s + 0,05: +116 =67 −17, +189 ± 42 Elo en 200 partidas.
+A single rating explains each version's opponents well. From 0.9.1 to 0.10.0, the difference, about
++157, agrees with the head-to-head match at 5 s + 0.05 s: +116 =67 −17, +189 ± 42 Elo in 200 games.
 
-De la 0.10.0 a la 0.11.0 la diferencia es de +7, entre −35 y +50, remuestreando cada tanda por
-separado. Las dos versiones jugaron las mismas aperturas: la 0.11.0 sube contra Motor, del 44,5 % al
-48,5 %, y baja contra Clover, del 41,0 % al 39,0 %. Con 200 partidas por versión, el margen de la
-diferencia ronda los ±43 puntos, así que esta medida no confirma ni descarta una mejora como la del
-duelo directo, +44,4 ± 14,6. Para bajarlo a ±20 harían falta unas 800 partidas por versión.
+From 0.10.0 to 0.11.0 the difference is +7, between −35 and +50, resampling each batch separately.
+The two versions played the same openings: 0.11.0 goes up against Motor, from 44.5% to 48.5%, and
+down against Clover, from 41.0% to 39.0%. With 200 games per version, the margin of the difference
+is around ±43 points, so this measurement neither confirms nor rules out a gain like the
+head-to-head one, +44.4 ± 14.6. Bringing it down to ±20 would take about 800 games per version.
 
-Las partidas no se jugaron todas en las mismas condiciones:
+Not all the games were played under the same conditions:
 
-- **La 0.9.1** jugó a dos partidas a la vez, casi siempre mientras se entrenaba la red b1 y se jugaba
-  otra tanda de dos partidas. Solo las 40 últimas contra Carp se jugaron sin nada más, a cinco a la
-  vez.
-- **Las de Carp** son dos tandas, de 60 y 40 partidas, con aperturas distintas: un corte de luz
-  interrumpió la primera. Se conservaron las 60 ya registradas.
-- **La 0.10.0** jugó a cinco partidas a la vez, sin nada más, en los seis núcleos. Lo hizo con una
-  compilación anterior a tres correcciones que no alteran su juego: la huella `bench` es la misma.
-- **La 0.11.0** jugó igual, a cinco partidas a la vez y sin nada más, con el ejecutable `bmi2`
-  publicado y las mismas semillas de aperturas que la 0.10.0.
+- **0.9.1** played two games at a time, almost always while the b1 network was being trained and
+  another batch of two games was being played. Only the last 40 against Carp were played with
+  nothing else running, five at a time.
+- **The Carp games** are two batches, of 60 and 40 games, with different openings: a power cut
+  interrupted the first. The 60 already recorded were kept.
+- **0.10.0** played five games at a time, with nothing else running, on the six cores. It did so
+  with a build from before three fixes that do not change its play: the `bench` signature is the
+  same.
+- **0.11.0** played the same way, five games at a time and with nothing else running, with the
+  published `bmi2` executable and the same opening seeds as 0.10.0.
 
-Ninguna partida se perdió por tiempo. El margen mínimo de reloj fue de 451 ms en las 640 partidas que
-lo registraron: las 60 interrumpidas por el corte no llegaron a guardarlo.
+No game was lost on time. The minimum clock margin was 451 ms in the 640 games that recorded it:
+the 60 interrupted by the power cut never got to save it.
 
-La 0.9.0, con la misma red y la misma búsqueda que la 0.9.1, dio 3275 contra Stockfish limitado. Son
-escalas distintas: esa cifra está en `UCI_Elo` y estas en CCRL Blitz, así que los 227 puntos de
-diferencia no son fuerza. Cada escala solo sirve para comparar versiones medidas con ella.
+0.9.0, with the same network and the same search as 0.9.1, came out at 3275 against limited
+Stockfish. They are different scales: that figure is in `UCI_Elo` and these are in CCRL Blitz, so
+the 227-point difference is not strength. Each scale is only useful for comparing versions measured
+with it.
 
-### Fuerza contra Stockfish limitado
+### Strength against limited Stockfish
 
-Hasta la 0.9.0, la regla fue Stockfish 19 limitado: su documentación calibra `UCI_Elo` a 120 s + 1 s
-y la ancla a CCRL 40/4. Las redes jugaron contra varios niveles, con aperturas al azar de 8 medias
-jugadas y un millón de nodos por jugada para cada motor. Limitar por nodos hace que el resultado no
-dependa de la carga de la máquina.
+Up to 0.9.0, the yardstick was limited Stockfish 19: its documentation calibrates `UCI_Elo` at
+120 s + 1 s and anchors it to CCRL 40/4. The networks played against several levels, with random
+8-ply openings and one million nodes per move for each engine. Limiting by nodes makes the result
+independent of the load on the machine.
 
-| Rival | gen4 con la búsqueda ajustada | gen3 | gen2 |
+| Opponent | gen4 with the tuned search | gen3 | gen2 |
 |---|---|---|---|
-| `UCI_Elo` 2800 | Sin medir | Sin medir | +32 =5 −3 |
-| `UCI_Elo` 3000, primera tanda | +53 =18 −29 | +40 =28 −32 | +22 =10 −8 |
-| `UCI_Elo` 3000, segunda tanda | +42 =38 −20 | +37 =29 −34 | +35 =33 −32 |
+| `UCI_Elo` 2800 | Not measured | Not measured | +32 =5 −3 |
+| `UCI_Elo` 3000, first batch | +53 =18 −29 | +40 =28 −32 | +22 =10 −8 |
+| `UCI_Elo` 3000, second batch | +42 =38 −20 | +37 =29 −34 | +35 =33 −32 |
 | `UCI_Elo` 3190 | +16 =38 −46 | +6 =38 −56 | +13 =31 −56 |
-| **Elo estimado** | **3082** (de 3050 a 3115) | **3014** (de 2981 a 3047) | **3045** (de 3010 a 3080) |
+| **Estimated Elo** | **3082** (3050 to 3115) | **3014** (2981 to 3047) | **3045** (3010 to 3080) |
 
-Un ajuste por máxima verosimilitud, con las tablas como medio punto, busca el Elo que mejor
-explica los resultados de cada red. El intervalo del 95 % sale de remuestrear las partidas. Los
-dos niveles coinciden: por separado dan 3081 y 3082 en gen4, y 3019 y 2999 en gen3.
+A maximum-likelihood fit, with draws as half a point, finds the Elo that best explains each
+network's results. The 95% interval comes from resampling the games. The two levels agree:
+separately they give 3081 and 3082 for gen4, and 3019 and 2999 for gen3.
 
-gen4 con la búsqueda ajustada saca +68 Elo a gen3 con la búsqueda anterior, de +21 a +115, y solo un
-0,3 % de los remuestreos no muestra mejora. Repitió las aperturas de gen3 y puntuó más en los tres
-encuentros: del 25 % al 35 % contra el nivel 3190, y del 54 % y 51,5 % al 62 % y 61 % contra el 3000.
-El margen trata las dos muestras como independientes, así que es algo más ancho que el real. La
-cifra es del conjunto: la red y la búsqueda no se midieron por separado contra Stockfish.
+gen4 with the tuned search is +68 Elo ahead of gen3 with the previous search, from +21 to +115, and
+only 0.3% of the resamples show no improvement. It repeated gen3's openings and scored more in all
+three matches: from 25% to 35% against the 3190 level, and from 54% and 51.5% to 62% and 61%
+against 3000. The margin treats the two samples as independent, so it is somewhat wider than the
+real one. The figure is for the combination: the network and the search were not measured
+separately against Stockfish.
 
-gen3 gana a gen2 por +39 ± 16 en duelo directo, pero contra Stockfish esa mejora no se ve: la
-diferencia es de −31 ± 48. Cuando las dos jugaron a la vez, en la segunda tanda y con las mismas
-aperturas, ambas puntuaron un 51,5 %. Esos datos no bastan para decir que gen2 fuera mejor, así que
-gen3 siguió integrada hasta gen4. Una explicación posible es que gen3 aprendió de partidas de gen2
-y puede ganarle sin ganar lo mismo a un motor distinto, pero no se ha demostrado. Por eso conviene
-medir cada red nueva también contra un rival externo.
+gen3 beats gen2 by +39 ± 16 head to head, but against Stockfish that gain does not show: the
+difference is −31 ± 48. When the two played at the same time, in the second batch and with the same
+openings, both scored 51.5%. That data is not enough to say that gen2 was better, so gen3 stayed
+embedded until gen4. One possible explanation is that gen3 learned from gen2's games and can beat
+it without gaining as much against a different engine, but this has not been shown. That is why
+each new network should also be measured against an external opponent.
 
-Las tandas cortas engañan. La primera medida de gen2 dio 3068, con un 67,5 % en 40 partidas
-contra el nivel 3000. Al repetirla con 100 partidas, ese porcentaje bajó al 51,5 %.
+Short batches are misleading. The first measurement of gen2 gave 3068, with 67.5% in 40 games
+against the 3000 level. When it was repeated with 100 games, that percentage dropped to 51.5%.
 
-### Stockfish limitado a 120 s + 1 s
+### Limited Stockfish at 120 s + 1 s
 
-La 0.9.0 y la 0.8.0 jugaron también con reloj, al ritmo de la calibración. Cada motor tuvo
-un hilo y 64 MB de hash, las dos versiones jugaron las mismas aperturas y se jugaron cinco partidas
-a la vez en los seis núcleos. Ninguna partida se perdió por tiempo; el margen mínimo de reloj fue de
-246 ms en los dos casos. Un registro por minuto muestra que los motores dispusieron de sus cinco
-núcleos hasta las últimas partidas, mientras el resto del equipo ocupaba poco más de uno con la
-0.9.0 y unos dos con la 0.8.0.
+0.9.0 and 0.8.0 also played with a clock, at the calibration time control. Each engine had one
+thread and 64 MB of hash, the two versions played the same openings, and five games were played at
+a time on the six cores. No game was lost on time; the minimum clock margin was 246 ms in both
+cases. A per-minute log shows that the engines had their five cores until the last games, while
+everything else on the machine took little more than one core with 0.9.0 and about two with 0.8.0.
 
-| Versión | Rival | Partidas | Resultado | Elo que implica | Cambio respecto a nodos fijos |
+| Version | Opponent | Games | Result | Implied Elo | Change from fixed nodes |
 |---|---|---|---|---|---|
-| 0.9.0 | `UCI_Elo` 3000 | 40 | +30 =7 −3 | 3285 (de 3179 a 3436) | +203 (de +89 a +365) |
-| 0.9.0 | `UCI_Elo` 3190 | 40 | +13 =23 −4 | 3270 (de 3199 a 3348) | +187 (de +100 a +280) |
-| 0.8.0 | `UCI_Elo` 3000 | 40 | +31 =7 −2 | 3319 (de 3215 a 3470) | +300 (de +184 a +468) |
-| 0.8.0 | `UCI_Elo` 3190 | 40 | +10 =16 −14 | 3155 (de 3063 a 3243) | +156 (de +56 a +258) |
+| 0.9.0 | `UCI_Elo` 3000 | 40 | +30 =7 −3 | 3285 (3179 to 3436) | +203 (+89 to +365) |
+| 0.9.0 | `UCI_Elo` 3190 | 40 | +13 =23 −4 | 3270 (3199 to 3348) | +187 (+100 to +280) |
+| 0.8.0 | `UCI_Elo` 3000 | 40 | +31 =7 −2 | 3319 (3215 to 3470) | +300 (+184 to +468) |
+| 0.8.0 | `UCI_Elo` 3190 | 40 | +10 =16 −14 | 3155 (3063 to 3243) | +156 (+56 to +258) |
 
-Las dos versiones suben al pasar al reloj: +193 la 0.9.0, de +125 a +266, y +202 la 0.8.0, de +135
-a +273, en el ajuste conjunto y con un 95 % de confianza. Su causa no se ha aislado. Una candidata
-es que limitar por nodos perjudicaba a Ayano: un millón de nodos le dura unos 0,4 s y a Stockfish
-limitado cerca de 1 s, mientras que con reloj ambos disponen del mismo tiempo.
+Both versions go up when moving to the clock: +193 for 0.9.0, from +125 to +266, and +202 for
+0.8.0, from +135 to +273, in the joint fit and with 95% confidence. The cause has not been isolated.
+One candidate is that limiting by nodes hurt Ayano: one million nodes lasts it about 0.4 s and
+limited Stockfish close to 1 s, while with a clock both have the same time.
 
-En la 0.9.0 el ajuste conjunto da 3275, de 3216 a 3344, y un solo Elo explica bien los dos niveles,
-que coinciden con 3270 y 3285. El 61 % contra el nivel 3190, el máximo de la regla, indica que queda
-por encima de él, pero la cifra exacta es una extrapolación.
+For 0.9.0 the joint fit gives 3275, from 3216 to 3344, and a single Elo explains both levels well:
+they agree, at 3270 and 3285. The 61% against the 3190 level, the top of the yardstick, indicates
+that it is above that level, but the exact figure is an extrapolation.
 
-En la 0.8.0 el ajuste conjunto da 3216, de 3156 a 3275, pero un solo Elo no explica bien los dos
-niveles: una discrepancia así solo aparecería por azar 1 de cada 40 veces. Por eso se publica un
-rango. Que la 0.9.0 no la repita apunta más al azar que a una regla mal espaciada a este ritmo,
-aunque no lo demuestra.
+For 0.8.0 the joint fit gives 3216, from 3156 to 3275, but a single Elo does not explain both levels
+well: a discrepancy like this would only appear by chance 1 time in 40. That is why a range is
+published. That 0.9.0 does not repeat it points more to chance than to a badly spaced yardstick at
+this time control, although it does not prove it.
 
-La 0.9.0 saca +60 Elo a la 0.8.0, de −27 a +147, y un 9,5 % de los remuestreos no muestra mejora:
-estas 80 partidas por versión no bastan para confirmarla, aunque concuerdan con los +68 a nodos
-fijos. La diferencia viene del nivel 3190, donde pasa del 45 % al 61 %. Contra el 3000, las dos
-puntúan cerca del 85 %, una zona en la que la medida distingue poco. El margen trata las dos
-muestras como independientes, así que es algo más ancho que el real.
+0.9.0 is +60 Elo ahead of 0.8.0, from −27 to +147, and 9.5% of the resamples show no improvement:
+these 80 games per version are not enough to confirm it, although they agree with the +68 at fixed
+nodes. The difference comes from the 3190 level, where it goes from 45% to 61%. Against 3000, both
+score close to 85%, a range where the measurement distinguishes little. The margin treats the two
+samples as independent, so it is somewhat wider than the real one.
 
-### Límites de estas cifras
+### Limits of these figures
 
-Los intervalos solo recogen el azar de las partidas. Quedan incertidumbres mayores:
+The intervals only capture the randomness of the games. Larger uncertainties remain:
 
-- **La máquina.** Las dos escalas vienen de otros equipos. Con reloj, un equipo más rápido da más
-  búsqueda a los dos motores, así que estas cifras no tienen por qué repetirse en otro.
-- **Los rivales.** Un rating solo tiene sentido dentro de su grupo de motores, y aquí se usaron dos o
-  tres. La 0.10.0 solo jugó contra rivales más fuertes que ella. Por eso estas cifras no son un
-  rating de CCRL.
-- **El tipo de rival.** Stockfish limitado juega a propósito, con cierta probabilidad, una jugada
-  peor. Eso no equivale a enfrentarse a un motor de esa fuerza.
+- **The machine.** Both scales come from other machines. With a clock, a faster machine gives both
+  engines more search, so these figures need not repeat on another one.
+- **The opponents.** A rating only makes sense within its pool of engines, and here two or three
+  were used. 0.10.0 only played opponents stronger than itself. That is why these figures are not a
+  CCRL rating.
+- **The kind of opponent.** Limited Stockfish deliberately plays, with some probability, a worse
+  move. That is not the same as facing an engine of that strength.

@@ -1,7 +1,7 @@
 # Developing Ayano
 
 How to test the engine, use its tools and train a new network. How to build it is in the
-[README](../README.md#building-from-source), and the design is described, in Spanish, in
+[README](../README.md#building-from-source), and the design is described in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Tests
@@ -85,7 +85,7 @@ the new values only count if they then beat the previous ones in a separate matc
 ## Training a new network
 
 The embedded network was trained on a GPU with [bullet](https://github.com/jw1912/bullet) and Leela
-Chess Zero data. The full recipe is in [training/README.md](../training/README.md), in Spanish.
+Chess Zero data. The full recipe is in [training/README.md](../training/README.md).
 
 Without a GPU, the cycle that produced the networks up to 0.9.1 is still available: the engine plays
 against itself, trains on the CPU and compares the new network with the current one. It is a single

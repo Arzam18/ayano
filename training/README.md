@@ -1,40 +1,40 @@
-# Cómo se entrena la red
+# How the network is trained
 
-La red integrada, `nets/default.nnue`, se entrenó en GPU con
-[bullet](https://github.com/jw1912/bullet) y datos públicos de
-[Leela Chess Zero](https://lczero.org), de su ejecución de prueba T80 de enero de 2024. Los publica
-linrock, ya convertidos al formato binpack y filtrados (versión `min-v2.v6`). En las mediciones esta
-red se llama c1. Aquí está lo necesario para repetirla.
+The embedded network, `nets/default.nnue`, was trained on a GPU with
+[bullet](https://github.com/jw1912/bullet) and public data from
+[Leela Chess Zero](https://lczero.org), the part of its T80 test run from January 2024. The data is
+published by linrock, already converted to the binpack format and filtered (version `min-v2.v6`). In
+the measurements this network is called c1. Here is what you need to reproduce it.
 
-La red de la 0.10.0, b1, salió de la misma receta con los datos del ciclo T91 que xu-shawn empaquetó
-y Adam Twiss filtró. Con la búsqueda de la 0.11 y a igual número de nodos, c1 le gana por
-+25,7 ± 12,4 Elo (1772 partidas).
+The 0.10.0 network, b1, came from the same recipe with the T91 cycle data that xu-shawn packaged and
+Adam Twiss filtered. With the 0.11 search and at an equal number of nodes, c1 beats it by
++25.7 ± 12.4 Elo (1772 games).
 
-| Archivo | Qué es |
+| File | What it is |
 |---|---|
-| `ayano.rs` | El entrenador, un programa para bullet |
-| `convert_net.py` | Pasa la salida de bullet al formato de Ayano y comprueba que ambos evalúan igual |
-| `calibrate_scale.py` | Calcula la escala de una red nueva |
-| `calibration.fen` | 712 posiciones, algunas repetidas, de las primeras partidas del motor en Lichess |
-| `ayano_deep.rs`, `convert_deep_net.py` | Lo mismo para una red con cabeza profunda, experimental: ver [Cabeza profunda](#cabeza-profunda-experimental) |
-| `LICENSE.bullet` | Licencia MIT de bullet, de cuyos ejemplos parten `ayano.rs` y `ayano_deep.rs` |
+| `ayano.rs` | The trainer, a program for bullet |
+| `convert_net.py` | Converts bullet's output to Ayano's format and checks that both evaluate the same |
+| `calibrate_scale.py` | Computes the scale of a new network |
+| `calibration.fen` | 712 positions, some repeated, from the engine's first games on Lichess |
+| `ayano_deep.rs`, `convert_deep_net.py` | The same for a network with a deep head, experimental: see [Deep head](#deep-head-experimental) |
+| `LICENSE.bullet` | bullet's MIT license; `ayano.rs` and `ayano_deep.rs` start from its examples |
 
-## Qué hace falta
+## Requirements
 
-- Una GPU NVIDIA con CUDA. Se usó una RTX 3060 de 12 GB con CUDA 13.5.
-- Rust estable. En Windows, también Visual Studio Build Tools.
-- Python con `numpy` y `python-chess`, y algo que descomprima zstd: `zstd` o Python 3.14, que lo
-  trae en `compression.zstd`.
-- 17 GB de disco mientras se descomprimen los datos, 9,2 GB después.
+- An NVIDIA GPU with CUDA. A 12 GB RTX 3060 with CUDA 13.5 was used.
+- Stable Rust. On Windows, also Visual Studio Build Tools.
+- Python with `numpy` and `python-chess`, and something that decompresses zstd: `zstd` or
+  Python 3.14, which includes it in `compression.zstd`.
+- 17 GB of disk while the data is decompressed, 9.2 GB afterwards.
 
-Todo esto solo se ha probado en Windows.
+All of this has only been tested on Windows.
 
-## Pasos
+## Steps
 
-Los comandos parten de una carpeta de trabajo con `ayano` (este repositorio), `bullet` y
-`data/t80`, y usan la sintaxis de bash.
+The commands start from a working folder with `ayano` (this repository), `bullet` and `data/t80`,
+and use bash syntax.
 
-1. **Baja bullet** y ponlo en la versión usada:
+1. **Get bullet** and check out the version that was used:
 
    ```bash
    git clone https://github.com/jw1912/bullet
@@ -42,7 +42,7 @@ Los comandos parten de una carpeta de trabajo con `ayano` (este repositorio), `b
    cp ayano/training/ayano.rs bullet/examples/
    ```
 
-   Declara el ejemplo en `bullet/crates/bullet_lib/Cargo.toml`:
+   Declare the example in `bullet/crates/bullet_lib/Cargo.toml`:
 
    ```toml
    [[example]]
@@ -50,99 +50,103 @@ Los comandos parten de una carpeta de trabajo con `ayano` (este repositorio), `b
    path = "../../examples/ayano.rs"
    ```
 
-2. **Baja los datos.** Es el archivo `test80-2024-01-jan-2tb7p.min-v2.v6.binpack.zst` de
-   [`linrock/test80-2024`](https://huggingface.co/datasets/linrock/test80-2024), 7,7 GB. Su página
-   publica la suma SHA-256 de cada archivo. Descomprimido ocupa 9,2 GB y va en `data/t80`:
+2. **Download the data.** It is the file `test80-2024-01-jan-2tb7p.min-v2.v6.binpack.zst` from
+   [`linrock/test80-2024`](https://huggingface.co/datasets/linrock/test80-2024), 7.7 GB. Its page
+   publishes the SHA-256 checksum of each file. Decompressed, it takes 9.2 GB and goes in
+   `data/t80`:
 
    ```bash
    zstd -d test80-2024-01-jan-2tb7p.min-v2.v6.binpack.zst -o data/t80/test80-2024-01-jan-2tb7p.min-v2.v6.binpack
    ```
 
-3. **Compila y entrena.** `AYANO_DATA` es la carpeta de los datos: el entrenador lee todos sus
-   archivos. La red `c1` tardó 7 h 6 min, con partidas de prueba a la vez en la CPU:
+3. **Build and train.** `AYANO_DATA` is the data folder: the trainer reads all the `.binpack` files
+   in it. The `c1` network took 7 h 6 min, with test games running on the CPU at the same time:
 
    ```bash
    (cd bullet && cargo build --release -p bullet_lib --example ayano --features cuda)
    AYANO_NET=c1 AYANO_SB=320 AYANO_DATA=data/t80 bullet/target/release/examples/ayano
    ```
 
-   Guarda una copia cada 10 superlotes en `checkpoints`. El resultado final queda en
+   It saves a copy every 10 superbatches in `checkpoints`. The final result ends up in
    `checkpoints/c1-320/quantised.bin`.
 
-4. **Compila el motor.** En Windows, `scripts\build.cmd` deja `build\release\ayano.exe`. En Linux,
-   `make` deja `ayano` en la carpeta del repositorio.
+4. **Build the engine.** On Windows, `scripts\build.cmd` produces `build\release\ayano.exe`. On
+   Linux, `make` produces `ayano` in the repository folder.
 
-5. **Convierte la red y calibra su escala.** La escala hace que las evaluaciones midan como las de
-   la red anterior, porque los márgenes de poda de la búsqueda se ajustaron con redes de esa escala.
-   Aquí `motor` es el ejecutable que acabas de compilar, con la red anterior integrada:
+5. **Convert the network and calibrate its scale.** The scale makes the evaluations measure like
+   those of the previous network, because the search's pruning margins were tuned with networks on
+   that scale. Here `engine` is the executable you have just built, with the previous network
+   embedded:
 
    ```bash
-   python ayano/training/convert_net.py checkpoints/c1-320/quantised.bin c1-155.nnue 155 motor
-   python ayano/training/calibrate_scale.py motor motor c1-155.nnue 155
-   python ayano/training/convert_net.py checkpoints/c1-320/quantised.bin c1.nnue 144 motor
+   python ayano/training/convert_net.py checkpoints/c1-320/quantised.bin c1-155.nnue 155 engine
+   python ayano/training/calibrate_scale.py engine engine c1-155.nnue 155
+   python ayano/training/convert_net.py checkpoints/c1-320/quantised.bin c1.nnue 144 engine
    ```
 
-   Frente a b1, `c1` dio 141 por pendiente y 144 por desviación, y se eligió 144, que iguala la
-   dispersión de las evaluaciones. Con b1 frente a la 0.9.1 salieron 145 y 163, y se eligió 155. No se
-   ha medido con partidas si otro valor rinde más. Los dos motores deben evaluar igual salvo por la
-   red: `eval` devuelve la evaluación que usa la búsqueda, con todos sus ajustes.
+   Against b1, `c1` gave 141 by slope and 144 by deviation, and 144 was chosen, which matches the
+   spread of the evaluations. With b1 against 0.9.1 the values were 145 and 163, and 155 was
+   chosen. Whether another value performs better has not been measured with games. The two engines
+   must evaluate the same except for the network: `eval` returns the evaluation the search uses,
+   with all its adjustments.
 
-   Con un motor como último argumento, `convert_net.py` compara sus evaluaciones con las de una
-   versión independiente en Python y se detiene si no coinciden.
+   With an engine as the last argument, `convert_net.py` compares the engine's evaluations with
+   those of an independent Python version and stops if they do not match.
 
-6. **Mide la red antes de adoptarla**, contra la actual y contra rivales externos, con `match`. Si
-   gana, cópiala a `nets/default.nnue` y recompila. Un duelo solo contra la red anterior puede
-   exagerar la mejora.
+6. **Measure the network before adopting it**, against the current one and against external
+   opponents, with `match`. If it wins, copy it to `nets/default.nnue` and rebuild. A match only
+   against the previous network can exaggerate the gain.
 
-## Qué posiciones se usan
+## Which positions are used
 
-`ayano.rs` descarta al leer las posiciones de las 16 primeras medias jugadas, las que están en jaque
-y aquellas cuya jugada es una captura, una promoción, un enroque o una captura al paso. También
-descarta las que tienen una evaluación de más de 10 000, lo que incluye las marcadas por el filtro
-de los datos.
+When reading, `ayano.rs` skips the positions from the first 16 plies, those in check, and those
+whose move is a capture, a promotion, castling or an en passant capture. It also skips those with
+an evaluation above 10,000, which includes the ones marked by the data filter.
 
-| Parámetro | Valor |
+| Parameter | Value |
 |---|---|
-| Arquitectura | `(768x8hm -> 1024)x2 -> 8` |
-| Lote | 16 384 posiciones, 6104 lotes por superlote |
-| Superlotes | 320, unos 32 000 millones de posiciones vistas |
-| Peso del resultado de la partida | De 0,2 a 0,4 |
-| Tasa de aprendizaje | De 0,001 a 0,0000024, con caída coseno |
-| Escala del entrenamiento | 400 |
+| Architecture | `(768x8hm -> 1024)x2 -> 8` |
+| Batch | 16,384 positions, 6104 batches per superbatch |
+| Superbatches | 320, about 32 billion positions seen |
+| Game result weight | From 0.2 to 0.4 |
+| Learning rate | From 0.001 to 0.0000024, with cosine decay |
+| Training scale | 400 |
 
-Cambiar el tamaño de la red exige tocar `HIDDEN` en `ayano.rs`, las constantes de `convert_net.py` y
-`AYANO_HIDDEN` al compilar. La disposición de las cubetas de rey debe coincidir en `ayano.rs`,
-`convert_net.py` y `src/nnue/network.h`.
+Changing the network size requires changing `HIDDEN` in `ayano.rs`, the constants in
+`convert_net.py` and `AYANO_HIDDEN` at build time. The king bucket layout must match in `ayano.rs`,
+`convert_net.py` and `src/nnue/network.h`.
 
-## Cabeza profunda (experimental)
+## Deep head (experimental)
 
-El motor lee también, con `EvalFile`, redes con una cabeza más profunda: la capa oculta multiplica
-sus neuronas por parejas y, en cada cubeta de salida, siguen capas de 16, 32 y 1 neuronas (formato
-ENQ3). La primera, d1, perdió contra c1 a igual tiempo, así que no es la integrada: ver
-[docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md#cabeza-profunda-experimental).
+With `EvalFile`, the engine also reads networks with a deeper head: the hidden layer multiplies its
+neurons in pairs and, in each output bucket, layers of 16, 32 and 1 neurons follow (ENQ3 format).
+The first one, d1, lost to c1 at equal time, so it is not the embedded one: see
+[docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md#deep-head-experimental).
 
-Se entrena como la lineal, con `ayano_deep.rs` declarado también en `Cargo.toml` (`name =
-"ayano_deep"`, `path = "../../examples/ayano_deep.rs"`). d1 usó los datos de enero y de febrero de
-2024; el de febrero es `test80-2024-02-feb-2tb7p.min-v2.v6.binpack.zst`, de 6,9 GB (8,3 GB
-descomprimido). Los dos van en otra carpeta, `data/t80-ene-feb`, para que la receta de c1 siga
-leyendo solo enero:
+It is trained like the linear one, with `ayano_deep.rs` also declared in `Cargo.toml`
+(`name = "ayano_deep"`, `path = "../../examples/ayano_deep.rs"`). d1 used the January and the
+February 2024 data; the February file is `test80-2024-02-feb-2tb7p.min-v2.v6.binpack.zst`, 6.9 GB
+(8.3 GB decompressed). Both go in a separate folder, `data/t80-jan-feb`, so that the c1 recipe
+keeps reading only January:
 
 ```bash
 (cd bullet && cargo build --release -p bullet_lib --example ayano_deep --features cuda)
-AYANO_NET=d1 AYANO_SB=320 AYANO_DATA=data/t80-ene-feb bullet/target/release/examples/ayano_deep
-python ayano/training/convert_deep_net.py checkpoints/d1-320/quantised.bin d1-400.nnue 400 motor
-python ayano/training/calibrate_scale.py motor motor d1-400.nnue 400
-python ayano/training/convert_deep_net.py checkpoints/d1-320/quantised.bin d1.nnue 152 motor
+AYANO_NET=d1 AYANO_SB=320 AYANO_DATA=data/t80-jan-feb bullet/target/release/examples/ayano_deep
+python ayano/training/convert_deep_net.py checkpoints/d1-320/quantised.bin d1-400.nnue 400 engine
+python ayano/training/calibrate_scale.py engine engine d1-400.nnue 400
+python ayano/training/convert_deep_net.py checkpoints/d1-320/quantised.bin d1.nnue 152 engine
 ```
 
-`convert_deep_net.py` reordena las neuronas por actividad, medida en `calibration.fen`, para que el
-motor salte más grupos de entradas a cero; la red evalúa exactamente igual. Con un motor como último
-argumento compara sus evaluaciones con las de una versión en Python, como `convert_net.py`.
+`convert_deep_net.py` reorders the neurons by activity, measured on `calibration.fen`, so that the
+engine skips more groups of zero inputs; the network evaluates exactly the same. With an engine as
+the last argument, it compares the engine's evaluations with those of a Python version, like
+`convert_net.py`.
 
-## Licencia de los datos
+## Data license
 
-Leela Chess Zero publica sus datos de entrenamiento con la Open Database License y su contenido con
-la Database Contents License. La página de `linrock/test80-2024` no indica licencia.
+Leela Chess Zero publishes its training data under the Open Database License and the data's
+contents under the Database Contents License. The `linrock/test80-2024` page does not state a
+license.
 
 Contains information from
 [Leela Chess Zero training data, test80 2024, filtered (min-v2.v6)](https://huggingface.co/datasets/linrock/test80-2024),
