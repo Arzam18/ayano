@@ -1,5 +1,5 @@
-// Version por defecto: sin red integrada. Cuando existe nets/default.nnue, CMake
-// compila en su lugar un archivo generado con los datos de la red.
+// Default version: no embedded network. When nets/default.nnue exists, CMake compiles instead a
+// file generated with the network's data.
 #include "nnue/network.h"
 
 #ifndef AYANO_HAS_EMBEDDED_NET

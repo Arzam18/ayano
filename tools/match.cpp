@@ -1,11 +1,11 @@
-// Enfrenta dos motores UCI y mide la diferencia de fuerza con Elo y SPRT.
+// Plays a match between two UCI engines and measures the strength difference with Elo and SPRT.
 //
-// Uso: match --engine1 a.exe --engine2 b.exe --games 1000 --concurrency 5 --tc 8+0.08
-//            [--opt1 "Use NNUE=false"] [--opt2 "EvalFile=x.nnue"] [--nodes 20000]
-//            [--nodes2 16000] [--sprt 0 5] [--seed 1]
-// Las opciones se separan con ';'. Cada apertura se juega dos veces con colores
-// invertidos para cancelar la ventaja de la apertura. Con --nodes2 el motor 2 recibe otro
-// numero de nodos: asi se compara a igual tiempo un motor mas lento sin depender de la carga.
+// Usage: match --engine1 a.exe --engine2 b.exe --games 1000 --concurrency 5 --tc 8+0.08
+//              [--opt1 "Use NNUE=false"] [--opt2 "EvalFile=x.nnue"] [--nodes 20000]
+//              [--nodes2 16000] [--sprt 0 5] [--seed 1]
+// The options are separated with ';'. Each opening is played twice with colors reversed, to
+// cancel out the advantage of the opening. With --nodes2 engine 2 gets a different number of
+// nodes: that way a slower engine is compared at equal time without depending on the load.
 #ifndef _WIN32
 #error "match.cpp usa la API de procesos de Windows"
 #endif
@@ -55,12 +55,12 @@ constexpr std::int64_t kTimeGraceMs = 2000;
 constexpr std::int64_t kNodeLimitBudgetMs = 120000;
 constexpr std::int64_t kNoMargin = std::numeric_limits<std::int64_t>::max();
 constexpr const char* kEngineErrorPrefix = "info string error";
-constexpr DWORD kPipeBufferBytes = 1 << 16;  // una partida larga no debe llenar la tuberia
+constexpr DWORD kPipeBufferBytes = 1 << 16;  // a long game must not fill the pipe
 constexpr int kReportEveryGames = 20;
 constexpr double kSprtAlpha = 0.05;
 constexpr double kSprtBeta = 0.05;
 
-// Proceso hijo con su entrada y salida conectadas a tuberias.
+// Child process with its input and output connected to pipes.
 class EngineProcess {
  public:
   explicit EngineProcess(const std::string& path) {
@@ -106,7 +106,7 @@ class EngineProcess {
 
   bool started() const { return alive_; }
 
-  // True si el proceso cerro su salida, es decir, si ya no esta en marcha.
+  // True if the process closed its output, that is, if it is no longer running.
   bool has_exited() {
     const std::lock_guard<std::mutex> lock(mutex_);
     return closed_;
@@ -118,7 +118,7 @@ class EngineProcess {
     WriteFile(stdin_write_, text.data(), DWORD(text.size()), &written, nullptr);
   }
 
-  // Espera una linea durante `timeout_ms` como maximo.
+  // Waits for a line for `timeout_ms` at most.
   std::optional<std::string> read_line(std::int64_t timeout_ms) {
     std::unique_lock<std::mutex> lock(mutex_);
     const bool ready = available_.wait_for(lock, std::chrono::milliseconds(timeout_ms),
@@ -129,8 +129,8 @@ class EngineProcess {
     return line;
   }
 
-  // Lee hasta una linea con `prefix`. Si se pasa `error`, guarda en el el ultimo aviso de
-  // error del motor visto por el camino.
+  // Reads until a line with `prefix`. If `error` is given, it stores in it the last error message
+  // of the engine seen along the way.
   bool wait_for(const std::string& prefix, std::int64_t timeout_ms, std::string* error = nullptr) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
     while (true) {
@@ -146,8 +146,8 @@ class EngineProcess {
   }
 
  private:
-  // Un proceso hijo del motor puede sobrevivirle con la tuberia abierta, y entonces la
-  // lectura no terminaria nunca. Se cancela en bucle por si aun no habia empezado.
+  // A child process of the engine can outlive it with the pipe open, and then the read would never
+  // end. It is canceled in a loop in case it had not started yet.
   void stop_reader() {
     if (!reader_.joinable()) return;
     while (WaitForSingleObject(reader_.native_handle(), 50) == WAIT_TIMEOUT) {
@@ -198,7 +198,7 @@ struct Config {
   std::int64_t base_ms = 8000;
   std::int64_t increment_ms = 80;
   std::uint64_t nodes = 0;
-  std::uint64_t nodes2 = 0;  // nodos del motor 2 si difieren: compensa que sea mas lento
+  std::uint64_t nodes2 = 0;  // nodes of engine 2 if different: makes up for it being slower
   std::uint64_t seed = 1;
   bool use_sprt = false;
   double elo0 = 0;
@@ -213,18 +213,18 @@ enum class Outcome { WhiteWins, BlackWins, Draw };
 
 struct GameRecord {
   Outcome outcome = Outcome::Draw;
-  bool anomaly = false;  // reloj agotado, motor mudo o caido, jugada ilegal
-  bool invalid = false;  // la comparacion ya no sirve y hay que dejar de jugar
+  bool anomaly = false;  // clock run out, silent or crashed engine, illegal move
+  bool invalid = false;  // the comparison is no longer valid and play must stop
   std::string reason;
 };
 
 struct Totals {
   std::mutex mutex;
-  int wins = 0;  // desde el punto de vista del motor 1
+  int wins = 0;  // from the point of view of engine 1
   int losses = 0;
   int draws = 0;
   int anomalies = 0;
-  std::int64_t min_margin_ms = kNoMargin;  // lo mas cerca que se ha estado de perder por tiempo
+  std::int64_t min_margin_ms = kNoMargin;  // the closest an engine has been to losing on time
   std::int64_t left_at_min_margin_ms = 0;
   std::atomic<int> next_game{0};
   std::atomic<bool> stop{false};
@@ -270,8 +270,8 @@ std::vector<std::string> split(const std::string& text, char separator) {
   return parts;
 }
 
-// Un error al aplicar una opcion invalida la comparacion: el motor seguiria con otra
-// configuracion, por ejemplo con otra red, y el resultado pareceria bueno.
+// An error when applying an option invalidates the comparison: the engine would go on with another
+// configuration, for example with another network, and the result would look good.
 bool initialize_engine(EngineProcess& engine, const std::string& options) {
   if (!engine.started()) return false;
   std::string error;
@@ -333,7 +333,7 @@ bool is_threefold(const std::vector<Key>& keys, Key key, int rule50) {
   return false;
 }
 
-// Lee la ultima puntuacion anunciada en una linea `info`.
+// Reads the last score announced in an `info` line.
 void parse_score(const std::string& line, std::optional<int>& score) {
   const std::size_t at = line.find(" score ");
   if (at == std::string::npos) return;
@@ -357,7 +357,7 @@ std::string go_command(const Config& config, const Clock& clock, std::uint64_t n
   return command.str();
 }
 
-// Pide una jugada y devuelve su texto, o vacio si el motor no responde a tiempo.
+// Asks for a move and returns its text, or empty if the engine does not answer in time.
 std::string request_move(EngineProcess& engine, std::int64_t budget_ms,
                          std::optional<int>& score) {
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms);
@@ -383,8 +383,8 @@ GameRecord finish(Outcome outcome, const std::string& reason, bool anomaly = fal
   return {outcome, anomaly, false, reason};
 }
 
-// Un motor caido, mudo o que juega ilegal deja de ser comparable: seguir solo acumularia
-// derrotas falsas. Perder por tiempo, en cambio, forma parte de lo que se mide.
+// An engine that crashes, goes silent or plays an illegal move is no longer comparable: going on
+// would only add false losses. Losing on time, however, is part of what is measured.
 GameRecord invalidate(GameRecord record) {
   record.invalid = true;
   return record;
@@ -403,11 +403,11 @@ std::optional<GameRecord> check_rules(const Position& pos, const std::vector<Key
   return std::nullopt;
 }
 
-// Respuesta de un motor y lo que tardo en darla.
+// Answer of an engine and how long it took to give it.
 struct Reply {
   std::string text;
   std::int64_t spent_ms = 0;
-  std::optional<int> score;  // vacia si el motor no llego a anunciar ninguna
+  std::optional<int> score;  // empty if the engine did not announce any
 };
 
 Reply ask_engine(EngineProcess& engine, const std::string& history, const Config& config,
@@ -425,7 +425,7 @@ Reply ask_engine(EngineProcess& engine, const std::string& history, const Config
   return reply;
 }
 
-// Partida perdida por un fallo del motor, con lo necesario para reproducirla.
+// Game lost through a fault of the engine, with what is needed to reproduce it.
 GameRecord fault(Color us, const std::string& what, const Reply& reply, std::int64_t left_ms,
                  const std::string& history) {
   std::ostringstream text;
@@ -434,7 +434,7 @@ GameRecord fault(Color us, const std::string& what, const Reply& reply, std::int
   return finish(win_for(~us), text.str(), true);
 }
 
-// Termina la partida cuando las puntuaciones llevan tiempo siendo concluyentes.
+// Ends the game when the scores have been conclusive for a while.
 class Adjudicator {
  public:
   std::optional<GameRecord> update(int white_score, int ply) {
@@ -459,7 +459,7 @@ class Adjudicator {
   int draw_streak_ = 0;
 };
 
-// Posicion en curso, con lo que hace falta para detectar repeticiones y para enviarla.
+// Current position, with what is needed to detect repetitions and to send it.
 struct GameState {
   Position pos = Position::startpos();
   std::vector<Key> keys;
@@ -488,7 +488,7 @@ void note_margin(Totals& totals, std::int64_t left_ms, std::int64_t spent_ms) {
   totals.left_at_min_margin_ms = left_ms;
 }
 
-// `nodes` es el limite de nodos de cada color: 0 si se juega con reloj.
+// `nodes` is the node limit of each color: 0 if the game is played with a clock.
 GameRecord play_game(EngineProcess& white, EngineProcess& black, const Opening& opening,
                      const Config& config, const std::array<std::uint64_t, COLOR_NB>& nodes,
                      Totals& totals) {
@@ -646,7 +646,7 @@ bool parse_args(int argc, char** argv, Config& config) {
       return false;
     }
   }
-  // --nodes2 solo cambia los nodos del motor 2: sin --nodes se jugaria con reloj.
+  // --nodes2 only changes the nodes of engine 2: without --nodes it would play with a clock.
   return !config.engine1.empty() && !config.engine2.empty() && config.games > 0 &&
          config.concurrency > 0 && (config.nodes2 == 0 || config.nodes > 0);
 }

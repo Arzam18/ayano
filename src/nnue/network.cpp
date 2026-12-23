@@ -15,8 +15,7 @@ namespace {
 constexpr std::array<char, 4> kMagicLinear = {'E', 'N', 'Q', '2'};
 constexpr std::array<char, 4> kMagicDeep = {'E', 'N', 'Q', '3'};
 
-// Cabecera de archivo: permite rechazar redes de otra arquitectura en vez de
-// leer basura.
+// File header: it lets us reject networks with another architecture instead of reading garbage.
 struct Header {
   std::array<char, 4> magic;
   std::int32_t features;
@@ -25,7 +24,7 @@ struct Header {
   std::int32_t eval_scale;
 };
 
-// La cabeza profunda anade el tamano de sus dos capas intermedias.
+// The deep head adds the size of its two intermediate layers.
 struct DeepSizes {
   std::int32_t l1;
   std::int32_t l2;
@@ -53,8 +52,8 @@ void write_section(const Array& source, std::ofstream& out) {
   out.write(reinterpret_cast<const char*>(source.data()), std::streamsize(sizeof(source)));
 }
 
-// Una red entrenada no pasa de 2 en valor absoluto. Con este limite la salida tampoco puede
-// desbordar el entero de la evaluacion, ni siquiera con la escala maxima.
+// A trained network does not exceed 2 in absolute value. With this limit, the output cannot
+// overflow the integer of the evaluation either, not even with the maximum scale.
 constexpr float kMaxDeepValue = 10000.0f;
 
 template <typename Array>
@@ -71,7 +70,7 @@ bool fail(std::string* error, const std::string& message) {
 bool parse_linear_head(const std::uint8_t* cursor, Network& network, std::string* error) {
   copy_section(network.output_weights, cursor);
   copy_section(network.output_bias, cursor);
-  // El producto de 16 bits de SCReLU solo es seguro con pesos en este rango.
+  // The 16-bit product of SCReLU is only safe with weights in this range.
   const auto out_of_range = [](std::int16_t w) { return w < -kMaxOutputWeight || w > kMaxOutputWeight; };
   if (std::any_of(network.output_weights.begin(), network.output_weights.end(), out_of_range)) {
     return fail(error, "la red tiene pesos de salida fuera de rango");
@@ -86,7 +85,7 @@ bool parse_deep_head(const std::uint8_t* cursor, Network& network, std::string* 
   copy_section(network.l2_bias, cursor);
   copy_section(network.l3_weights, cursor);
   copy_section(network.l3_bias, cursor);
-  // Un NaN o un infinito se propagaria a todas las evaluaciones sin otro sintoma.
+  // A NaN or an infinity would spread to all the evaluations without any other symptom.
   if (!all_bounded(network.l1_bias) || !all_bounded(network.l2_weights) ||
       !all_bounded(network.l2_bias) || !all_bounded(network.l3_weights) ||
       !all_bounded(network.l3_bias)) {
@@ -137,7 +136,7 @@ bool parse_network(std::span<const std::uint8_t> bytes, Network& network, std::s
 }
 
 bool load_network_file(const std::string& path, std::string* error) {
-  // Se comprueba el tamano antes de reservar memoria para el contenido.
+  // The size is checked before allocating memory for the contents.
   std::error_code code;
   const std::uintmax_t size = std::filesystem::file_size(path, code);
   if (code) return fail(error, "no se pudo abrir " + path);
@@ -181,7 +180,7 @@ bool save_network_file(const Network& network, const std::string& path, std::str
     write_section(network.output_weights, out);
     write_section(network.output_bias, out);
   }
-  out.close();  // el ultimo volcado tambien puede fallar, por ejemplo con el disco lleno
+  out.close();  // the last flush can fail too, for example with a full disk
   return !out.fail() || fail(error, "no se pudo escribir " + path);
 }
 

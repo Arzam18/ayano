@@ -1,4 +1,4 @@
-// Actualizacion de los historiales y correccion de la evaluacion.
+// History updates and evaluation correction.
 #include <algorithm>
 
 #include "search/node.h"
@@ -7,8 +7,8 @@
 
 namespace ayano {
 
-// Entrada de correccion de las dos ultimas jugadas, o nullptr si alguna fue nula o no existe.
-// La idea, extendida entre los motores abiertos, se vio en Obsidian, Caissa y Reckless.
+// Correction entry for the last two moves, or nullptr if either was null or does not exist. The
+// idea, widespread among open-source engines, was seen in Obsidian, Caissa and Reckless.
 HistoryValue* Worker::continuation_correction_entry(const StackEntry* ss) const {
   const Move last = ss[-1].move;
   const Move before = ss[-2].move;
@@ -88,8 +88,8 @@ void Worker::set_refutations(const Position& pos, StackEntry* ss, Move best) {
 
 void Worker::update_cutoff_stats(Node& n) {
   const Position& pos = n.pos;
-  // Un corte muy por encima de beta dice mas que uno justo: cuenta como uno mas profundo
-  // (siete de los ocho motores que se estudiaron a fondo lo hacen).
+  // A cutoff far above beta says more than a narrow one: it counts as one ply deeper (seven of the
+  // eight engines studied in depth do it).
   const int depth = n.depth + int(n.best_value > n.beta + params::kHistoryBoostMargin);
   const int bonus = history_bonus(depth);
   const int malus = history_malus(depth);
@@ -108,7 +108,7 @@ void Worker::update_cutoff_stats(Node& n) {
   }
 }
 
-// Si ninguna jugada mejoro alfa, la jugada anterior del rival fue buena.
+// If no move improved alpha, the opponent's previous move was good.
 void Worker::update_prior_move_stats(Node& n) {
   const StackEntry* ss = n.ss;
   const Move prior = ss[-1].move;

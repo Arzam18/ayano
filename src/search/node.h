@@ -1,4 +1,4 @@
-// Estado interno de un nodo de la busqueda, compartido por los archivos de src/search.
+// Internal state of a search node, shared by the files in src/search.
 #pragma once
 
 #include <algorithm>
@@ -21,13 +21,13 @@ inline int history_malus(int depth) {
                   params::kHistoryMalusMax);
 }
 
-// Casillas que ataca el rival del bando al que le toca, para el historial principal. La idea
-// de separar el historial segun las amenazas esta en Reckless, Stormphrax, Berserk y otros.
+// Squares attacked by the opponent of the side to move, for the main history. The idea of splitting
+// the history by threats is in Reckless, Stormphrax, Berserk and others.
 inline Bitboard history_threats(const Position& pos) {
   return pos.attacks_by(~pos.side_to_move());
 }
 
-// Estado de un nodo durante su busqueda. Vive en la pila de la funcion `search`.
+// State of a node during its search. It lives on the stack of the `search` function.
 struct Node {
   StackEntry* ss;
   const Position& pos;
@@ -50,7 +50,7 @@ struct Node {
   Move excluded = Move::none();
   Value raw_eval = VALUE_NONE;
   Value eval = VALUE_NONE;
-  int complexity = 0;  // cuanto movio la correccion la evaluacion de la red
+  int complexity = 0;  // how much the correction moved the network's evaluation
 
   Value best_value = -VALUE_INFINITE;
   Move best_move = Move::none();
@@ -62,7 +62,7 @@ struct Node {
   std::array<Move, kMaxTried> captures_tried{};
 };
 
-// Datos de la jugada que se esta considerando dentro del bucle.
+// Data of the move being considered inside the loop.
 struct Candidate {
   Move move;
   Piece piece;

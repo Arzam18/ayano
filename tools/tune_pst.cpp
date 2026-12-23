@@ -1,9 +1,9 @@
-// Ajusta desde cero las tablas de material y casillas de la evaluacion clasica con partidas
-// del propio motor: una regresion logistica hace que la evaluacion prediga la puntuacion de
-// la busqueda. No parte de las tablas actuales, y su salida sustituye a src/eval/pst.h.
+// Tunes the material and piece-square tables of the classical evaluation from scratch with the
+// engine's own games: a logistic regression makes the evaluation predict the score of the search.
+// It does not start from the current tables, and its output replaces src/eval/pst.h.
 //
-// Uso: tune_pst --data data/gen3.bin [--data otro.bin] --output src/eval/pst.h
-//               [--samples 2000000] [--steps 1500] [--threads 6]
+// Usage: tune_pst --data data/gen3.bin [--data other.bin] --output src/eval/pst.h
+//                 [--samples 2000000] [--steps 1500] [--threads 6]
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -36,16 +36,16 @@ constexpr int kMaterialMg = 2 * kTableSize;
 constexpr int kMaterialEg = kMaterialMg + kPieceTypes;
 constexpr int kParameterCount = kMaterialEg + kPieceTypes;
 
-constexpr double kScale = 200.0;  // la misma K con la que se entrenan las redes
+constexpr double kScale = 200.0;  // the same K the networks are trained with
 constexpr double kInitialRate = 2.0;
 constexpr double kFinalRate = 0.05;
 constexpr double kBeta1 = 0.9;
 constexpr double kBeta2 = 0.999;
 constexpr double kEpsilon = 1e-12;
-constexpr double kTableDecay = 1e-9;   // acerca al material las casillas con pocos datos
-constexpr std::uint64_t kValidationPeriod = 20;  // una posicion de cada 20 no se entrena
+constexpr double kTableDecay = 1e-9;   // pulls squares with little data toward the material value
+constexpr std::uint64_t kValidationPeriod = 20;  // one position in 20 is not used for training
 constexpr int kReportEverySteps = 100;
-constexpr std::uint64_t kMinimumVisits = 200;  // por debajo, la casilla se queda sin bono
+constexpr std::uint64_t kMinimumVisits = 200;  // below it, the square gets no bonus
 constexpr std::size_t kRecordsPerRead = 1 << 16;
 constexpr std::uint64_t kMaxCount = 1'000'000'000;
 constexpr std::uint64_t kMaxThreads = 256;
@@ -62,7 +62,7 @@ struct Options {
   int threads = int(std::max(1u, std::thread::hardware_concurrency() / 2));
 };
 
-// Una pieza es el indice de su casilla en las tablas, o su complemento si es negra.
+// A piece is the index of its square in the tables, or its complement if it is black.
 struct Sample {
   std::array<std::int16_t, 32> features{};
   float rest_mg = 0;
@@ -77,7 +77,7 @@ struct Dataset {
   std::vector<Sample> train;
   std::vector<Sample> validation;
   std::array<std::uint64_t, kTableSize> visits{};
-  double current_error = 0;  // error de las tablas compiladas sobre las de validacion
+  double current_error = 0;  // error of the compiled tables on the validation positions
 };
 
 Sample make_sample(const Position& pos, const nnue::PackedPosition& record) {
@@ -86,7 +86,7 @@ Sample make_sample(const Position& pos, const nnue::PackedPosition& record) {
     for (int pt = PAWN; pt <= KING; ++pt) {
       Bitboard pieces = pos.pieces(Color(c), PieceType(pt));
       while (pieces) {
-        // Las tablas tienen la octava fila arriba: las blancas invierten la fila.
+        // The tables have the eighth rank at the top: White flips the rank.
         const int index = pt * 64 + (pop_lsb(pieces) ^ (c == WHITE ? 56 : 0));
         sample.features[sample.count++] = std::int16_t(c == WHITE ? index : ~index);
       }
@@ -120,7 +120,7 @@ void add_record(const nnue::PackedPosition& record, Dataset& dataset, std::uint6
   dataset.train.push_back(sample);
 }
 
-// Recorre los archivos una vez y conserva una muestra uniforme de todas las posiciones.
+// Goes through the files once and keeps a uniform sample of all the positions.
 bool load_dataset(const Options& options, Dataset& dataset) {
   std::uint64_t total = 0;
   for (const std::string& path : options.data) {
@@ -201,7 +201,7 @@ void add_gradient(const Sample& sample, double predicted, Parameters& gradient) 
   });
 }
 
-// Gradiente medio sobre todas las posiciones, repartidas entre los hilos.
+// Mean gradient over all the positions, split among the threads.
 Parameters full_gradient(const std::vector<Sample>& samples, const Parameters& parameters,
                          int thread_count) {
   std::vector<Parameters> partial(std::size_t(thread_count), Parameters{});
@@ -282,8 +282,8 @@ void write_material(std::ostream& out, const char* name, const Parameters& param
 }
 
 void write_tables(std::ostream& out, const char* name, const Parameters& parameters, int base) {
-  constexpr std::array<const char*, kPieceTypes> kLabels = {"Peon",  "Caballo", "Alfil",
-                                                            "Torre", "Dama",    "Rey"};
+  constexpr std::array<const char*, kPieceTypes> kLabels = {"Pawn", "Knight", "Bishop",
+                                                            "Rook", "Queen",  "King"};
   out << "\ninline constexpr std::array<PstTable, 6> " << name << " = {{\n";
   for (int pt = 0; pt < kPieceTypes; ++pt) {
     out << "    // " << kLabels[std::size_t(pt)] << "\n    {";
@@ -300,9 +300,9 @@ void write_tables(std::ostream& out, const char* name, const Parameters& paramet
 
 bool write_header(const std::string& path, const Parameters& parameters) {
   std::ofstream out(path, std::ios::binary);
-  out << "// Tablas de material y casillas para el medio juego y el final. Las genera\n"
-      << "// tools/tune_pst a partir de partidas del propio motor: no se editan a mano.\n"
-      << "// Estan escritas con la octava fila arriba, tal como se ve el tablero.\n"
+  out << "// Material and piece-square tables for the middlegame and the endgame. They are\n"
+      << "// generated by tools/tune_pst from the engine's own games: do not edit them by hand.\n"
+      << "// They are written with the eighth rank at the top, as the board is seen.\n"
       << "#pragma once\n\n#include <array>\n\nnamespace ayano::classical {\n\n"
       << "using PstTable = std::array<int, 64>;\n\n";
   write_material(out, "kMaterialMg", parameters, kMaterialMg);
@@ -313,7 +313,7 @@ bool write_header(const std::string& path, const Parameters& parameters) {
   return bool(out);
 }
 
-// Lee un entero positivo y rechaza signos, decimales y texto sobrante.
+// Reads a positive integer and rejects signs, decimals and trailing text.
 std::optional<std::uint64_t> parse_count(const std::string& text, std::uint64_t maximum) {
   std::uint64_t value = 0;
   const char* end = text.data() + text.size();
@@ -323,7 +323,7 @@ std::optional<std::uint64_t> parse_count(const std::string& text, std::uint64_t 
 }
 
 bool parse_options(int argc, char** argv, Options& options) {
-  if (argc % 2 == 0) return false;  // cada opcion lleva su valor
+  if (argc % 2 == 0) return false;  // each option carries its value
   for (int i = 1; i + 1 < argc; i += 2) {
     const std::string name = argv[i];
     const std::string value = argv[i + 1];

@@ -11,7 +11,7 @@ namespace ayano {
 
 namespace {
 
-// Disposicion de los 64 bits de datos.
+// Layout of the 64 data bits.
 constexpr int kValueShift = 16;
 constexpr int kEvalShift = 32;
 constexpr int kDepthShift = 48;
@@ -52,7 +52,7 @@ TranspositionTable::TranspositionTable() { resize(16); }
 bool TranspositionTable::resize(std::size_t megabytes) {
   const std::size_t previous = bucket_count_;
   const std::size_t count = std::max<std::size_t>(1, megabytes * 1024 * 1024 / sizeof(Bucket));
-  buckets_.reset();  // libera antes de reservar para no tener dos tablas a la vez
+  buckets_.reset();  // free before allocating, so as not to have two tables at once
   bucket_count_ = 0;
   generation_ = 0;
   bool enough_memory = true;
@@ -123,7 +123,7 @@ void TranspositionTable::store(Key key, Value value, Value eval, int depth, Boun
       same_position = true;
       break;
     }
-    // Se sustituye la entrada menos profunda y mas antigua.
+    // The shallowest and oldest entry is replaced.
     const unsigned age = (generation_ - unpack_generation(data)) & kGenerationMask;
     const int priority = data == 0 ? -(1 << 20) : unpack_depth(data) - 8 * int(age);
     if (priority < worst_priority) {
@@ -136,7 +136,7 @@ void TranspositionTable::store(Key key, Value value, Value eval, int depth, Boun
   const int stored_depth = std::clamp(depth + kDepthOffset, 0, 255);
   if (same_position) {
     if (move == Move::none()) move = unpack_move(target_data);
-    // No se pisa una busqueda mas profunda con una superficial del mismo nodo.
+    // A deeper search of the same node is not overwritten with a shallow one.
     const bool shallower = stored_depth + 2 * int(pv) + 4 <= unpack_depth(target_data);
     if (bound != Bound::Exact && shallower) return;
   }

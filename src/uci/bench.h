@@ -1,5 +1,5 @@
-// Prueba de rendimiento con posiciones fijas. Su numero de nodos actua como huella:
-// si cambia sin haber tocado la busqueda, algo se ha roto.
+// Benchmark with fixed positions. Its node count acts as a fingerprint: if it changes without the
+// search having been touched, something is broken.
 #pragma once
 
 #include <cstdint>

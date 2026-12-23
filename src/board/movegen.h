@@ -1,5 +1,5 @@
-// Generacion de jugadas pseudo-legales por etapas. La busqueda genera solo lo que
-// necesita (capturas primero) y comprueba la legalidad justo antes de jugar.
+// Staged generation of pseudo-legal moves. The search generates only what it needs (captures first)
+// and checks legality right before playing.
 #pragma once
 
 #include <algorithm>
@@ -41,15 +41,15 @@ class MoveList {
   std::size_t size_;
 };
 
-// Escribe las jugadas desde `list` y devuelve el nuevo final. Requisitos: Evasions
-// solo estando en jaque; Captures, Quiets y NonEvasions solo sin jaque.
+// Writes the moves starting at `list` and returns the new end. Requirements: Evasions only when in
+// check; Captures, Quiets and NonEvasions only when not in check.
 template <GenType Type>
 ExtMove* generate(const Position& pos, ExtMove* list);
 
 MoveList generate_moves(const Position& pos, GenType type);
 MoveList legal_moves(const Position& pos);
 
-// Devuelve Move::none() si el texto no es una jugada legal en esta posicion.
+// Returns Move::none() if the text is not a legal move in this position.
 Move parse_uci_move(const Position& pos, std::string_view text);
 
 }  // namespace ayano

@@ -1,6 +1,6 @@
-// Perft cuenta los nodos del arbol de movimientos legales. Los valores de
-// referencia son los publicados en la Chess Programming Wiki: cualquier error
-// de reglas (enroque, al paso, promocion, clavadas) cambia el numero.
+// Perft counts the nodes of the tree of legal moves. The reference values are those published in
+// the Chess Programming Wiki: any error in the rules (castling, en passant, promotion, pins)
+// changes the number.
 #include <cstdint>
 #include <vector>
 

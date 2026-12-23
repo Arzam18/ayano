@@ -1,6 +1,6 @@
-// Tablas de ataque precalculadas. Las piezas deslizantes usan PEXT o bitboards
-// magicos segun como se compile (ver AYANO_PEXT): se decide en compilacion. PEXT es
-// rapido en Intel y en AMD desde Zen 3, pero muy lento en Zen 1 y Zen 2.
+// Precomputed attack tables. The sliding pieces use PEXT or magic bitboards depending on the build
+// (see AYANO_PEXT): it is decided at compile time. PEXT is fast on Intel and on AMD since Zen 3,
+// but very slow on Zen 1 and Zen 2.
 #pragma once
 
 #include <array>
@@ -14,7 +14,7 @@
 
 namespace ayano::attacks {
 
-// Debe llamarse una vez antes de usar cualquier otra funcion de este modulo.
+// Must be called once before using any other function of this module.
 void init();
 
 struct SliderEntry {
@@ -38,8 +38,8 @@ struct Tables {
   SquareTable knight;
   SquareTable king;
   std::array<SquareTable, COLOR_NB> pawn;
-  std::array<SquareTable, SQUARE_NB> between;  // casillas estrictamente entre dos casillas
-  std::array<SquareTable, SQUARE_NB> line;     // linea completa que une dos casillas
+  std::array<SquareTable, SQUARE_NB> between;  // squares strictly between two squares
+  std::array<SquareTable, SQUARE_NB> line;     // full line through two squares
   std::array<SliderEntry, SQUARE_NB> rook;
   std::array<SliderEntry, SQUARE_NB> bishop;
 };
@@ -68,7 +68,7 @@ inline Bitboard queen(Square s, Bitboard occupied) {
 
 inline bool aligned(Square a, Square b, Square c) { return (line(a, b) & square_bb(c)) != 0; }
 
-// Ataques de cualquier pieza excepto peones.
+// Attacks of any piece except pawns.
 inline Bitboard of(PieceType pt, Square s, Bitboard occupied) {
   switch (pt) {
     case KNIGHT: return knight(s);

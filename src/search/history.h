@@ -1,5 +1,5 @@
-// Tablas de historial: recuerdan que jugadas produjeron cortes en busquedas
-// anteriores para ordenar mejor y podar con mas criterio.
+// History tables: they remember which moves produced cutoffs in previous searches, to order better
+// and prune more wisely.
 #pragma once
 
 #include <algorithm>
@@ -13,8 +13,8 @@ namespace ayano {
 
 using HistoryValue = std::int16_t;
 
-// Actualizacion con "gravedad": cuanto mas cerca esta del limite, menos sube.
-// Mantiene los valores acotados sin tener que reescalar las tablas.
+// Update with "gravity": the closer a value is to the limit, the less it grows. It keeps the values
+// bounded without having to rescale the tables.
 template <int Limit>
 inline void update_history(HistoryValue& entry, int bonus) {
   const int clamped = std::clamp(bonus, -Limit, Limit);
@@ -33,11 +33,11 @@ inline constexpr std::size_t kCorrectionSize = 16384;
 template <typename T, std::size_t N>
 using Table = std::array<T, N>;
 
-// Historial principal: [color][origen atacado][destino atacado][origen y destino]. Huir de un
-// ataque o meterse en uno cambia mucho lo que vale la misma jugada.
+// Main history: [color][origin attacked][destination attacked][origin and destination]. Escaping
+// from an attack or walking into one changes a lot what the same move is worth.
 using MainHistory = Table<Table<Table<Table<HistoryValue, 4096>, 2>, 2>, COLOR_NB>;
 
-// `threats` son las casillas que ataca el rival; con 0 siempre se usa la misma subtabla.
+// `threats` are the squares attacked by the opponent; with 0 the same subtable is always used.
 template <typename History>
 inline auto& main_entry(History& table, Color c, Bitboard threats, Move m) {
   return table[c][(threats >> int(m.from())) & 1][(threats >> int(m.to())) & 1][m.from_to()];
@@ -49,19 +49,19 @@ using CorrectionTable = Table<Table<HistoryValue, kCorrectionSize>, COLOR_NB>;
 
 struct Histories {
   MainHistory main;
-  // El ultimo indice incluye NO_PIECE_TYPE para las promociones sin captura.
+  // The last index includes NO_PIECE_TYPE for promotions without a capture.
   Table<Table<Table<HistoryValue, PIECE_TYPE_NB + 1>, SQUARE_NB>, PIECE_NB> capture;
   Table<PieceToHistory, kPawnHistorySize> pawn;
-  // Indexada por [estaba en jaque][fue captura].
+  // Indexed by [was in check][was a capture].
   Table<Table<ContinuationTable, 2>, 2> continuation;
   Table<Table<Move, SQUARE_NB>, PIECE_NB> counter_moves;
 
   CorrectionTable pawn_correction;
   CorrectionTable minor_correction;
   Table<CorrectionTable, COLOR_NB> non_pawn_correction;
-  // Correccion por las dos ultimas jugadas: [pieza y destino de la penultima][de la ultima].
+  // Correction for the last two moves: [piece and destination of the first][same for the second].
   Table<Table<PieceToHistory, SQUARE_NB>, PIECE_NB> continuation_correction;
-  PieceToHistory sentinel;  // destino de las referencias antes del primer nodo
+  PieceToHistory sentinel;  // what the references before the first node point to
 };
 
 }  // namespace ayano

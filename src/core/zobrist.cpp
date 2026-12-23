@@ -18,7 +18,7 @@ void init() {
     for (Key& key : keys.en_passant) key = rng.next();
     keys.side = rng.next();
 
-    // Cada derecho tiene una clave y las combinaciones son su XOR.
+    // Each right has a key and the combinations are their XOR.
     std::array<Key, 4> single{};
     for (Key& key : single) key = rng.next();
     for (int rights = 0; rights < CASTLING_NB; ++rights) {

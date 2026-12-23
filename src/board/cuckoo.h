@@ -1,23 +1,22 @@
-// Tabla "cuckoo" de las jugadas reversibles de pieza (todas menos las de peon). Dada la
-// diferencia de clave Zobrist entre dos posiciones, dice si una sola de esas jugadas lleva de
-// una a otra: asi la busqueda ve que un bando puede repetir una posicion antes de jugarla.
-// La tecnica es de Marcel van Kervinck y la usan casi todos los motores abiertos fuertes.
+// "Cuckoo" table of the reversible piece moves (all except those of pawns). Given the Zobrist key
+// difference between two positions, it says whether a single one of those moves leads from one to
+// the other: that way the search sees that a side can repeat a position before playing it. The
+// technique is by Marcel van Kervinck, and almost all the strong open-source engines use it.
 #pragma once
 
 #include "core/types.h"
 
 namespace ayano::cuckoo {
 
-// Numero de jugadas de pieza distintas en un tablero vacio, contando los dos colores.
+// Number of distinct piece moves on an empty board, counting both colors.
 inline constexpr int kReversibleMoves = 3668;
 
-// Requiere haber llamado antes a attacks::init() y zobrist::init(). Devuelve cuantas jugadas
-// guardo: si no son kReversibleMoves, la tabla no sirve y find() no encontrara nada.
+// attacks::init() and zobrist::init() must be called first. Returns how many moves it stored: if
+// there are not kReversibleMoves of them, the table is useless and find() will not find anything.
 int init();
 
-// Jugada cuya diferencia de clave, cambio de turno incluido, es `delta`; Move::none() si no
-// hay ninguna. La jugada se guarda con el origen en la casilla menor: puede ir en cualquier
-// sentido.
+// Move whose key difference, including the change of turn, is `delta`; Move::none() if there is
+// none. The move is stored with its origin on the lower square: it can go in either direction.
 Move find(Key delta);
 
 }  // namespace ayano::cuckoo

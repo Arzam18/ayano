@@ -1,21 +1,21 @@
 <#
 .SYNOPSIS
-  Ejecuta una generacion completa: juega partidas con la red actual, entrena una red
-  nueva con todos los datos y la enfrenta a la anterior.
+  Runs a full generation: plays games with the current network, trains a new network
+  with all the data and plays a match between the new one and the previous one.
 
 .DESCRIPTION
-  Cada generacion necesita un nombre nuevo y entrena con todos los archivos data\*.bin.
-  -Threads limita tanto la generacion de datos como el entrenamiento.
+  Each generation needs a new name and trains with all the data\*.bin files.
+  -Threads limits both the data generation and the training.
 
-  Para decidir, mira el resultado final. Si SPRT no llega a un veredicto, la red nueva es
-  mejor cuando su Elo menos el margen sigue siendo positivo; si el margen cruza el cero,
-  repite el match con mas partidas (-MatchGames).
+  To decide, look at the final result. If SPRT does not reach a verdict, the new network is
+  better when its Elo minus the margin is still positive; if the margin crosses zero,
+  repeat the match with more games (-MatchGames).
 
 .EXAMPLE
   .\scripts\new_generation.ps1 -Name gen5 -Minutes 60
 
-  Guarda data\gen5.bin y nets\gen5-*.nnue. Si la red nueva gana el match, copiala a
-  nets\default.nnue y recompila para integrarla en el ejecutable.
+  Saves data\gen5.bin and nets\gen5-*.nnue. If the new network wins the match, copy it to
+  nets\default.nnue and rebuild to embed it in the executable.
 #>
 param(
   [Parameter(Mandatory = $true)][ValidatePattern('^[\w-]+$')][string]$Name,
@@ -43,7 +43,7 @@ try {
     throw "Ya existe una generacion llamada ${Name}: elige otro nombre"
   }
 
-  # La carpeta no viene en el repositorio, y datagen no la crea.
+  # The folder is not in the repository, and datagen does not create it.
   New-Item -ItemType Directory -Force data | Out-Null
 
   $seed = Get-Random -Maximum 1000000

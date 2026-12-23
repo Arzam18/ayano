@@ -1,6 +1,5 @@
-// Busqueda alfa-beta con ventana nula (PVS) y las podas modernas. Cada nodo sigue
-// siempre el mismo camino: entrada, tabla hash, evaluacion estatica, podas antes de
-// generar jugadas, bucle de jugadas y actualizacion de estadisticas.
+// Alpha-beta search with null windows (PVS) and modern pruning. Every node follows the same path:
+// entry, hash table, static evaluation, pruning before generating moves, move loop and statistics.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -86,7 +85,7 @@ Value Worker::enter_node(Node& n) {
     if (n.ply >= MAX_PLY - 1) return n.in_check ? VALUE_ZERO : evaluate(n.ply);
     if (claim_upcoming_draw(pos, n.ply, n.alpha, n.beta)) return n.alpha;
 
-    // Un mate mas corto ya encontrado hace inutil seguir por esta rama.
+    // A shorter mate already found makes it pointless to continue along this branch.
     n.alpha = std::max(mated_in(n.ply), n.alpha);
     n.beta = std::min(mate_in(n.ply + 1), n.beta);
     if (n.alpha >= n.beta) return n.alpha;
@@ -131,7 +130,7 @@ void Worker::compute_static_eval(Node& n) {
   }
 
   if (n.excluded != Move::none()) {
-    n.eval = ss->static_eval;  // ya calculada por el mismo nodo antes de la exclusion
+    n.eval = ss->static_eval;  // already computed by the same node before the exclusion
   } else {
     const bool stored = n.tt_hit && n.tt.eval != VALUE_NONE;
     n.raw_eval = stored ? n.tt.eval : evaluate(n.ply);
@@ -140,7 +139,7 @@ void Worker::compute_static_eval(Node& n) {
     if (!n.tt_hit) {
       shared_.tt.store(n.key, VALUE_NONE, n.raw_eval, -1, Bound::None, Move::none(), ss->tt_pv);
     }
-    // El valor de la tabla hash viene de una busqueda: suele ser mejor estimacion.
+    // The value in the hash table comes from a search: it is usually a better estimate.
     if (n.tt_hit && n.tt_value != VALUE_NONE &&
         has_bound(n.tt.bound, n.tt_value > n.eval ? Bound::Lower : Bound::Upper)) {
       n.eval = n.tt_value;
@@ -157,10 +156,10 @@ void Worker::compute_static_eval(Node& n) {
   }
 }
 
-// Corrige a posteriori la profundidad que el padre dio a este nodo al reducirlo. Si su jugada
-// no empeoro la evaluacion de quien la hizo, la reduccion fue excesiva y se busca una mas; si
-// la empeoro con claridad, se busca una menos. Idea comun en los motores abiertos: Berserk,
-// Stormphrax, Viridithas y Reckless, entre otros.
+// Corrects in hindsight the depth that the parent gave this node when reducing it. If its move did
+// not worsen the evaluation of the side that made it, the reduction was excessive and the node is
+// searched one ply deeper; if it clearly worsened it, one ply shallower. The idea is common in
+// open-source engines: Berserk, Stormphrax, Viridithas and Reckless, among others.
 void Worker::adjust_depth_in_hindsight(Node& n) const {
   const StackEntry* ss = n.ss;
   if (n.pv_node || n.in_check || n.excluded != Move::none()) return;
@@ -175,8 +174,8 @@ void Worker::adjust_depth_in_hindsight(Node& n) const {
   }
 }
 
-// Si la evaluacion salto tras una jugada tranquila, esa jugada era mejor o peor
-// de lo que indicaba el historial: se ajusta sin esperar a un corte.
+// If the evaluation jumped after a quiet move, that move was better or worse than its history said:
+// the history is adjusted without waiting for a cutoff.
 void Worker::learn_from_eval_swing(const Node& n) {
   const StackEntry* ss = n.ss;
   const Move prior = ss[-1].move;
@@ -200,8 +199,8 @@ Value Worker::null_move_search(Node& n) {
   if (value < n.beta || is_mate_score(value)) return VALUE_NONE;
   if (nmp_min_ply_ > 0 || n.depth < params::kNullMoveVerifyDepth) return value;
 
-  // A gran profundidad se verifica para no caer en zugzwang: durante la
-  // verificacion no se permite otra jugada nula hasta bien entrado el arbol.
+  // At high depth it is verified, so as not to fall for zugzwang: during the verification no other
+  // null move is allowed until well into the tree.
   nmp_min_ply_ = n.ply + 3 * (n.depth - reduction) / 4;
   const Value verified =
       search<NodeType::NonPv>(n.ply, n.beta - 1, n.beta, n.depth - reduction, false);
@@ -215,15 +214,15 @@ Value Worker::forward_prune(Node& n) {
   const Position& pos = n.pos;
   const StackEntry* ss = n.ss;
 
-  // Razoring: muy por debajo de alfa, se confirma con la busqueda de quietud.
+  // Razoring: far below alpha, it is confirmed with the quiescence search.
   if (n.depth <= params::kRazorMaxDepth && n.eval + params::kRazorMargin * n.depth <= n.alpha) {
     const Value value = qsearch<false>(n.ply, n.alpha, n.alpha + 1);
     if (value <= n.alpha) return value;
   }
 
-  // Poda de futilidad inversa: tan por encima de beta que se da por bueno.
-  // Si la correccion movio mucho la evaluacion, se fia menos de ella (Obsidian, Stormphrax,
-  // Viridithas y PlentyChess usan esa diferencia en las podas y en las reducciones).
+  // Reverse futility pruning: so far above beta that it is taken as good. If the correction moved
+  // the evaluation a lot, it is trusted less (Obsidian, Stormphrax, Viridithas and PlentyChess use
+  // that difference in pruning and in reductions).
   const int rfp_margin = params::kRfpMargin * n.depth -
                          params::kRfpImprovingBonus * int(n.improving) + n.complexity / 2;
   if (n.depth <= params::kRfpMaxDepth && n.eval - rfp_margin >= n.beta &&
@@ -231,7 +230,7 @@ Value Worker::forward_prune(Node& n) {
     return (n.eval + n.beta) / 2;
   }
 
-  // Jugada nula: si pasando el turno seguimos por encima de beta, se corta.
+  // Null move: if passing the turn still leaves us above beta, there is a cutoff.
   if (n.depth >= params::kNullMoveMinDepth && ss[-1].move != Move::null() && n.eval >= n.beta &&
       ss->static_eval >= n.beta - 20 * n.depth + 180 &&
       pos.has_non_pawn_material(pos.side_to_move()) && n.ply >= nmp_min_ply_ &&
@@ -242,8 +241,8 @@ Value Worker::forward_prune(Node& n) {
   return VALUE_NONE;
 }
 
-// ProbCut: si una captura buena supera beta con margen en una busqueda reducida,
-// lo mas probable es que tambien lo haga a profundidad completa.
+// ProbCut: if a good capture beats beta with a margin in a reduced search, it will most likely do
+// so at full depth too.
 Value Worker::probcut(Node& n) {
   if (n.pv_node || n.in_check || n.excluded != Move::none()) return VALUE_NONE;
   const int improving_bonus = params::kProbCutImprovingBonus * int(n.improving);
@@ -285,7 +284,7 @@ bool Worker::prune_move(Node& n, Candidate& c, bool& skip_quiets) {
     return false;
   }
 
-  // Tras muchas jugadas sin exito, las tranquilas restantes rara vez sirven.
+  // After many moves without success, the quiet moves that are left are rarely any good.
   const int lmp_limit = (params::kLmpBase + n.depth * n.depth) / (2 - int(n.improving));
   if (n.move_count >= lmp_limit) skip_quiets = true;
 
@@ -350,7 +349,7 @@ int Worker::extension(Node& n, const Candidate& c) {
       if (value < singular_beta - params::kDoubleExtensionMargin) return 2;
       return 1;
     }
-    // Varias jugadas superan beta: nos fiamos del corte sin mas busqueda.
+    // Several moves beat beta: the cutoff is trusted without searching any further.
     if (singular_beta >= n.beta) {
       n.early_return = singular_beta;
       return 0;
@@ -372,7 +371,7 @@ int Worker::lmr_reduction(const Node& n, const Candidate& c) const {
   return r;
 }
 
-// Calcula la reduccion final de una jugada segun lo que se sabe del nodo.
+// Computes the final reduction of a move from what is known about the node.
 int Worker::adjusted_reduction(const Node& n, const Candidate& c) {
   StackEntry* ss = n.ss;
   const ContinuationRefs refs = continuation_refs(ss);
@@ -390,11 +389,11 @@ int Worker::adjusted_reduction(const Node& n, const Candidate& c) {
   if (ss[1].cutoff_count > 3) r += kLmrUnit;
   if (c.move == n.tt_move) r -= kLmrUnit;
   if (c.gives_check) r -= kLmrUnit / 2;
-  r -= n.complexity * kLmrUnit / params::kComplexityLmrDivisor;  // evaluacion poco fiable
+  r -= n.complexity * kLmrUnit / params::kComplexityLmrDivisor;  // unreliable evaluation
   return r - stat_score * kLmrUnit / params::kLmrStatScoreDivisor;
 }
 
-// Busca la jugada a profundidad reducida y repite si sorprende por encima de alfa.
+// Searches the move at reduced depth and repeats the search if it unexpectedly beats alpha.
 Value Worker::reduced_search(Node& n, const Candidate& c, int& new_depth) {
   const Value alpha = n.alpha;
   const int ply = n.ply + 1;
@@ -429,8 +428,8 @@ Value Worker::search_candidate(Node& n, const Candidate& c, int extended_depth) 
   int new_depth = extended_depth;
   Value value = -VALUE_INFINITE;
 
-  // La ventana nula no escribe la linea del hijo: si corta sin repetir la busqueda PV, la
-  // variante debe acabar en esta jugada y no heredar los restos de otra.
+  // The null window does not write the child's line: if it cuts off without repeating the PV
+  // search, the variation must end at this move and not inherit the leftovers of another one.
   if constexpr (kPv) pv_length_[std::size_t(ply)] = 0;
 
   if (n.depth >= 2 && n.move_count > 1 + int(kRoot)) {
@@ -458,7 +457,7 @@ void Worker::update_root_move(Node& n, Move m, Value value) {
     const auto& line = pv_table_[1];
     root_move.pv.insert(root_move.pv.end(), line.begin(), line.begin() + pv_length_[1]);
   } else {
-    root_move.score = -VALUE_INFINITE;  // solo importa el orden relativo
+    root_move.score = -VALUE_INFINITE;  // only the relative order matters
   }
 }
 
@@ -550,15 +549,15 @@ Value Worker::finish_node(Node& n) {
 
   if (n.excluded != Move::none()) return n.best_value;
 
-  // Fuera de la variante principal, el exceso sobre beta de un corte suele ser ruido: se
-  // acerca a beta tanto mas cuanto menos profunda es la busqueda (Stormphrax, Viridithas,
-  // Caissa, PlentyChess y Halogen lo hacen).
+  // Outside the principal variation, the excess of a cutoff over beta is usually noise: the
+  // shallower the search, the closer the value is brought to beta (Stormphrax, Viridithas, Caissa,
+  // PlentyChess and Halogen do it).
   if (!n.pv_node && n.best_value >= n.beta && !is_mate_score(n.best_value) &&
       !is_mate_score(n.beta)) {
     n.best_value = (n.best_value * n.depth + n.beta) / (n.depth + 1);
   }
 
-  // En MultiPV las lineas secundarias no son el valor real de la raiz.
+  // In MultiPV the secondary lines are not the real value of the root.
   if (!(n.root_node && pv_index_ > 0)) {
     Bound bound = Bound::Upper;
     if (n.best_value >= n.beta) {
@@ -608,11 +607,11 @@ Value Worker::search(int ply, Value alpha, Value beta, int depth, bool cut_node)
   const Value pruned = forward_prune(n);
   if (pruned != VALUE_NONE) return pruned;
 
-  // Las amenazas solo hacen falta si el nodo prueba jugadas: se calculan tras las podas.
+  // The threats are only needed if the node tries moves: they are computed after the pruning.
   ss->threats = history_threats(n.pos);
 
-  // Sin jugada de la tabla hash el orden sera malo: se busca menos profundo y la
-  // proxima visita ya tendra una jugada con la que empezar.
+  // Without a move from the hash table the ordering will be poor: the node is searched less deeply,
+  // and the next visit will already have a move to start with.
   if ((kPv || n.cut_node) && n.depth >= params::kIirMinDepth && n.tt_move == Move::none() &&
       n.excluded == Move::none()) {
     n.depth -= 1;

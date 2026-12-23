@@ -39,7 +39,7 @@ constexpr Score kRookSemiOpenFile = {10, 5};
 constexpr std::array<Score, 8> kPassedPawn = {{{0, 0}, {2, 8}, {4, 12}, {10, 25},
                                                {25, 50}, {50, 95}, {85, 150}, {0, 0}}};
 
-// Bonus por casilla de movilidad a partir de una cifra central para cada pieza.
+// Bonus per square of mobility, counted from a typical number of squares for each piece.
 constexpr std::array<Score, 6> kMobilityWeight = {{{0, 0}, {4, 4}, {4, 5}, {2, 4}, {1, 2}, {0, 0}}};
 constexpr std::array<int, 6> kMobilityCenter = {0, 4, 6, 7, 13, 0};
 constexpr std::array<int, 6> kKingAttackWeight = {0, 2, 2, 3, 5, 0};
@@ -71,7 +71,7 @@ Score material_and_position(const Position& pos, Color c) {
   for (int pt = PAWN; pt <= KING; ++pt) {
     Bitboard pieces = pos.pieces(c, PieceType(pt));
     while (pieces) {
-      // Las tablas tienen la octava fila arriba: las blancas invierten la fila.
+      // The tables have the eighth rank at the top: White flips the rank.
       const int index = pop_lsb(pieces) ^ (c == WHITE ? 56 : 0);
       score.mg += kMaterialMg[pt] + kPstMg[pt][index];
       score.eg += kMaterialEg[pt] + kPstEg[pt][index];
@@ -147,7 +147,7 @@ Score piece_activity(const Position& pos, Color c, const SideInfo& enemy, SideIn
   return score;
 }
 
-// Penalizacion cuadratica: un ataque coordinado vale mas que la suma de sus partes.
+// Quadratic penalty: a coordinated attack is worth more than the sum of its parts.
 Score king_danger(const Position& pos, Color attacker, const SideInfo& info) {
   if (info.king_attackers < 2 || !pos.pieces(attacker, QUEEN)) return {};
   const int units = info.king_attack_units + 2 * info.king_attackers;
@@ -163,7 +163,7 @@ Score king_shelter(const Position& pos, Color c) {
   return {(shield - 2) * 12, 0};
 }
 
-// Sin peones, una ventaja menor que una torre rara vez se convierte en victoria.
+// Without pawns, an advantage of a minor piece or less rarely becomes a win.
 int endgame_scale(const Position& pos, Color strong) {
   if (pos.pieces(strong, PAWN)) return 64;
   const auto minor_or_major = [&pos](Color c) {

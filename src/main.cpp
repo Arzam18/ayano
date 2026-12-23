@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
   ayano::attacks::init();
   ayano::zobrist::init();
   ayano::cuckoo::init();
-  // Sin este aviso el motor pasaria a la evaluacion clasica en silencio.
+  // Without this warning the engine would silently switch to the classical evaluation.
   std::string error;
   if (!ayano::nnue::init(&error)) {
     std::cout << "info string error: red integrada rechazada: " << error << std::endl;
@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
 
   ayano::Uci uci;
 
-  // Los argumentos se tratan como un comando, por ejemplo: ayano bench 13
+  // The arguments are treated as a command, for example: ayano bench 13
   if (argc > 1) {
     std::string command;
     for (int i = 1; i < argc; ++i) {

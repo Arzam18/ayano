@@ -1,5 +1,5 @@
-// Busqueda de quietud: resuelve las capturas pendientes para que la evaluacion se
-// aplique solo a posiciones tranquilas.
+// Quiescence search: it resolves the pending captures so that the evaluation is only applied to
+// quiet positions.
 #include <algorithm>
 
 #include "search/node.h"
@@ -54,7 +54,7 @@ void Worker::qsearch_probe(QNode& q) {
   q.tt_pv = q.pv || (q.tt_hit && q.tt.pv);
 }
 
-// Valor de quedarse quieto. En jaque no existe esa opcion: hay que responder.
+// Stand pat value. In check there is no such option: the check must be answered.
 Value Worker::qsearch_stand_pat(QNode& q) {
   StackEntry* ss = q.ss;
   if (q.in_check) {
@@ -83,14 +83,14 @@ Value Worker::qsearch_stand_pat(QNode& q) {
 }
 
 bool Worker::qsearch_prune(QNode& q, Move m) {
-  // En jaque las capturas van primero: si ya hay una evasion que no pierde por mate, las
-  // tranquilas que quedan rara vez cambian el resultado (Obsidian, PlentyChess y Alexandria).
+  // In check the captures come first: if there is already an evasion that does not lose by mate,
+  // the quiet moves that are left rarely change the result (Obsidian, PlentyChess and Alexandria).
   if (q.in_check) {
     return q.best_value > VALUE_MATED_IN_MAX_PLY && !q.pos.is_tactical(m);
   }
   if (q.best_value <= VALUE_MATED_IN_MAX_PLY) return false;
 
-  // Una promocion vale mucho mas de lo que mide `futility`: nunca se poda aqui.
+  // A promotion is worth much more than `futility` measures: it is never pruned here.
   if (!q.pos.gives_check(m) && m.kind() != MoveKind::Promotion &&
       q.futility_base > -VALUE_INFINITE) {
     if (q.move_count > 2) return true;
@@ -124,8 +124,8 @@ Value Worker::qsearch(int ply, Value alpha, Value beta) {
   early = qsearch_stand_pat(q);
   if (early != VALUE_NONE) return early;
 
-  // Solo las evasiones usan el historial principal. No se guarda en la pila: este nodo puede
-  // compartir nivel con uno de la busqueda principal que ya lo calculo (razoring).
+  // Only the evasions use the main history. The threats are not stored on the stack: this node may
+  // share its ply with one of the main search that has already computed them (razoring).
   const ContinuationRefs refs = continuation_refs(ss);
   const Bitboard threats = q.in_check ? history_threats(q.pos) : 0;
   MovePicker picker(q.pos, q.tt_move, *histories_, refs, threats);
@@ -156,7 +156,7 @@ Value Worker::qsearch(int ply, Value alpha, Value beta) {
   const Bound bound = q.best_value >= q.beta ? Bound::Lower : Bound::Upper;
   shared_.tt.store(q.pos.key(), value_to_tt(q.best_value, ply), q.raw_eval, 0, bound, q.best_move,
                    q.tt_pv);
-  // Un corte se devuelve a medio camino de beta, como en el cierre de los nodos normales.
+  // A cutoff is returned halfway to beta; the main search does the same, weighted by depth.
   if (q.best_value >= q.beta && !is_mate_score(q.best_value) && !is_mate_score(q.beta)) {
     return (q.best_value + q.beta) / 2;
   }

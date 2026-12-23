@@ -27,7 +27,7 @@ constexpr std::int64_t kMinLimit = -1'000'000'000'000LL;
 constexpr std::int64_t kMaxLimit = 1'000'000'000'000'000LL;
 constexpr std::string_view kUtf8Bom = "\xEF\xBB\xBF";
 
-// Convierte texto a entero y comprueba que este dentro del rango.
+// Converts text to an integer and checks that it is within the range.
 std::optional<std::int64_t> parse_int(const std::string& text, std::int64_t low,
                                       std::int64_t high) {
   std::int64_t value = 0;
@@ -37,7 +37,7 @@ std::optional<std::int64_t> parse_int(const std::string& text, std::int64_t low,
   return value;
 }
 
-// Une las palabras siguientes hasta `stop`: los nombres de las opciones llevan espacios.
+// Joins the following words up to `stop`: the names of the options contain spaces.
 std::string join_words(std::istringstream& args, std::string_view stop) {
   std::string joined;
   for (std::string word; args >> word && word != stop;) {
@@ -133,7 +133,7 @@ void Uci::handle_position(std::istringstream& args) {
   std::optional<Position> pos;
   if (token == "startpos") {
     pos = Position::startpos();
-    args >> token;  // consume "moves", si esta
+    args >> token;  // consumes "moves", if present
   } else if (token == "fen") {
     std::string fen;
     while (args >> token && token != "moves") fen += token + " ";
@@ -163,7 +163,7 @@ void Uci::handle_position(std::istringstream& args) {
 }
 
 void Uci::apply_limit(SearchLimits& limits, const std::string& name, std::int64_t value) {
-  // El reloj puede llegar negativo si la interfaz va con retraso: equivale a muy poco tiempo.
+  // The clock may arrive negative if the GUI is lagging: it amounts to very little time.
   const std::int64_t positive = std::max<std::int64_t>(value, 0);
   if (name == "wtime") limits.time_ms[WHITE] = std::max<std::int64_t>(value, 1);
   if (name == "btime") limits.time_ms[BLACK] = std::max<std::int64_t>(value, 1);
@@ -192,7 +192,7 @@ SearchLimits Uci::parse_limits(std::istringstream& args) {
     } else if (token == "ponder") {
       limits.ponder = true;
     } else if (token == "searchmoves") {
-      // La lista termina en el primer texto que no sea una jugada legal.
+      // The list ends at the first text that is not a legal move.
       while (i + 1 < tokens.size()) {
         const Move m = parse_uci_move(position_, tokens[i + 1]);
         if (m == Move::none()) break;
@@ -213,8 +213,8 @@ SearchLimits Uci::parse_limits(std::istringstream& args) {
     }
   }
 
-  // Una interfaz que espera `bestmove` perderia por tiempo: siempre se responde, aunque
-  // sea con una busqueda minima.
+  // If the GUI waits in vain for `bestmove`, the engine loses on time, so the engine always
+  // answers, even if only with a minimal search.
   if (malformed) {
     limits = SearchLimits{};
     limits.depth = 1;
@@ -270,7 +270,7 @@ void Uci::apply_option(const std::string& name, const std::string& value) {
     if (value.empty() || value == "<empty>") return;
     std::string error;
     if (nnue::load_network_file(value, &error)) {
-      engine_.new_game();  // la tabla hash y las correcciones son de la red anterior
+      engine_.new_game();  // the hash table and the corrections are from the previous network
       send("info string red cargada: " + value);
     } else {
       send_error(error);
@@ -359,7 +359,7 @@ bool Uci::execute(const std::string& line) {
     stop_search();
     return false;
   }
-  // Son parte de UCI, pero Ayano no tiene modo de depuracion ni necesita registro.
+  // They are part of UCI, but Ayano has no debug mode and needs no registration.
   if (command == "debug" || command == "register") return true;
 
   if (command == "uci") handle_uci();
@@ -368,7 +368,7 @@ bool Uci::execute(const std::string& line) {
   else if (command == "position") handle_position(args);
   else if (command == "go") handle_go(args);
   else if (command == "stop") engine_.stop();
-  else if (command == "wait") engine_.wait();  // para scripts: espera a que termine `go`
+  else if (command == "wait") engine_.wait();  // for scripts: waits for `go` to finish
   else if (command == "ponderhit") engine_.ponder_hit();
   else if (command == "setoption") handle_setoption(args);
   else if (command == "perft") handle_perft(args);
@@ -383,12 +383,12 @@ void Uci::loop() {
   std::string line;
   bool first_line = true;
   while (std::getline(std::cin, line)) {
-    // Algunas consolas anteponen una marca de orden de bytes UTF-8 al primer comando.
+    // Some consoles put a UTF-8 byte order mark before the first command.
     if (first_line && line.starts_with(kUtf8Bom)) line.erase(0, kUtf8Bom.size());
     first_line = false;
     if (!execute(line)) return;
   }
-  stop_search();  // la interfaz cerro la entrada estandar
+  stop_search();  // the GUI closed the standard input
 }
 
 }  // namespace ayano

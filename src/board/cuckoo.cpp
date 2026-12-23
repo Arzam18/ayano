@@ -12,7 +12,7 @@ namespace ayano::cuckoo {
 
 namespace {
 
-// Con 3668 jugadas la tabla queda llena al 22 %: cada insercion acaba en pocos pasos.
+// With 3668 moves the table is 22% full: each insertion ends in a few steps.
 constexpr std::size_t kSize = 16384;
 constexpr int kMaxKicks = 1000;
 
@@ -23,8 +23,8 @@ bool ready = false;
 std::size_t slot1(Key key) { return std::size_t(key & (kSize - 1)); }
 std::size_t slot2(Key key) { return std::size_t((key >> 16) & (kSize - 1)); }
 
-// Cada clave tiene dos casillas posibles. Si la suya esta ocupada, desaloja a la que habia,
-// que pasa a su otra casilla, y asi hasta dar con una libre.
+// Each key has two possible slots. If its own is taken, it evicts the key that was there, which
+// moves to its other slot, and so on until a free one is found.
 bool insert(Key key, Move move) {
   std::size_t i = slot1(key);
   for (int kick = 0; kick < kMaxKicks; ++kick) {

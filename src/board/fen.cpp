@@ -1,5 +1,5 @@
-// Lectura y escritura de FEN. Un FEN viene de fuera del motor, asi que se valida
-// por completo: una posicion imposible podria desbordar las listas de jugadas.
+// Reading and writing of FEN. A FEN comes from outside the engine, so it is fully validated: an
+// impossible position could overflow the move lists.
 #include <charconv>
 #include <sstream>
 #include <vector>
@@ -104,7 +104,7 @@ bool Position::parse_castling(std::string_view text, std::string* error) {
       case 'q': right = BLACK_OOO; rook_square = A8; color = BLACK; break;
       default: return fail(error, std::string("derecho de enroque invalido: ") + c);
     }
-    // Un derecho sin rey o torre en su casilla inicial no se puede ejercer: se ignora.
+    // A right without the king or the rook on its initial square cannot be used: it is ignored.
     const Square king_home = color == WHITE ? E1 : E8;
     if (board_[king_home] == make_piece(color, KING) &&
         board_[rook_square] == make_piece(color, ROOK)) {
@@ -198,7 +198,7 @@ std::optional<Position> Position::from_fen(std::string_view fen, std::string* er
 
 Position Position::startpos() {
   std::optional<Position> pos = from_fen(kStartFen);
-  return *pos;  // el FEN inicial es una constante valida
+  return *pos;  // the initial FEN is a valid constant
 }
 
 std::string Position::fen() const {

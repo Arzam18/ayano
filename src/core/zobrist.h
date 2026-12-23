@@ -1,5 +1,4 @@
-// Claves Zobrist: identifican una posicion con un hash de 64 bits actualizable
-// de forma incremental con XOR.
+// Zobrist keys: they identify a position with a 64-bit hash, updated incrementally with XOR.
 #pragma once
 
 #include <array>

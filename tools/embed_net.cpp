@@ -1,6 +1,6 @@
-// Convierte un archivo de red en un fichero C++ con sus bytes. Los escribe como enteros de
-// 64 bits porque el compilador tarda mucho mas con una tabla de bytes de este tamano.
-// Uso: embed_net red.nnue embedded_net.cpp
+// Converts a network file into a C++ file with its bytes. It writes them as 64-bit integers
+// because the compiler takes much longer with a byte table of this size.
+// Usage: embed_net network.nnue embedded_net.cpp
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
   bytes.resize((size + kWordBytes - 1) / kWordBytes * kWordBytes, 0);
 
   std::ofstream out(argv[2]);
-  out << "// Generado automaticamente a partir de la red: no editar.\n"
+  out << "// Generated automatically from the network: do not edit.\n"
       << "#include \"nnue/network.h\"\n\nnamespace ayano::nnue {\n\nnamespace {\n"
       << "constexpr std::size_t kEmbeddedBytes = " << size << ";\n"
       << "alignas(64) constexpr std::uint64_t kEmbeddedNetwork[] = {\n"

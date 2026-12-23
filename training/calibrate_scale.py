@@ -1,10 +1,10 @@
-"""Calcula la escala de una red nueva para que sus evaluaciones midan como las de otra anterior.
+"""Computes the scale of a new network so that its evaluations are as large as a previous one's.
 
-Los margenes de poda se ajustaron con redes de una escala concreta: si la nueva da numeros mucho
-mayores o menores, la busqueda poda de mas o de menos.
+The pruning margins were tuned with networks on a specific scale: if the new one gives much larger
+or smaller numbers, the search prunes too much or too little.
 
-Uso: calibrate_scale.py motor_anterior motor_nuevo red_nueva.nnue escala_de_esa_red [fens]
-`fens` es un archivo con una posicion por linea; por defecto, calibration.fen.
+Usage: calibrate_scale.py previous_engine new_engine new_network.nnue scale_of_that_network [fens]
+`fens` is a file with one position per line; by default, calibration.fen.
 """
 import pathlib
 import statistics as st
@@ -44,7 +44,7 @@ def main() -> None:
     old = evals(previous_engine, fens)
     new = evals(new_engine, fens, [('EvalFile', net)])
     pairs = [(a, b) for a, b in zip(old, new) if abs(a) < MAX_OLD_EVAL and abs(b) < MAX_NEW_EVAL]
-    # Pendiente por minimos cuadrados con ordenada cero: red anterior sobre red nueva.
+    # Least squares slope through the origin: previous network over new network.
     slope = sum(a * b for a, b in pairs) / sum(b * b for _, b in pairs)
     spread_old = st.pstdev(a for a, _ in pairs)
     spread_new = st.pstdev(b for _, b in pairs)

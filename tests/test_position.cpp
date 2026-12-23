@@ -25,7 +25,7 @@ const std::vector<std::string>& sample_fens() {
   return fens;
 }
 
-// Recorre partidas aleatorias y aplica `visit` a cada posicion alcanzada.
+// Goes through random games and applies `visit` to each position reached.
 template <typename Visitor>
 void random_walks(int games, int max_plies, Visitor visit) {
   std::mt19937 rng(20261103);
@@ -59,14 +59,14 @@ TEST(fen_invalidos_se_rechazan_con_mensaje) {
   const std::vector<std::string> invalid = {
       "",
       "basura",
-      "8/8/8/8/8/8/8/8 w - - 0 1",                                 // sin reyes
-      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1",  // turno invalido
-      "rnbqkbnr/pppppppp/9/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",  // fila demasiado larga
-      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP w KQkq - 0 1",           // faltan filas
-      "kk6/8/8/8/8/8/8/K7 w - - 0 1",                              // dos reyes negros
-      "P3k3/8/8/8/8/8/8/4K3 w - - 0 1",                            // peon en la octava
-      "4k3/8/8/8/8/8/8/4K2R b K - 0 1x",                           // contador invalido
-      "4k2R/8/8/8/8/8/8/4K3 w - - 0 1",                            // rey rival en jaque sin turno
+      "8/8/8/8/8/8/8/8 w - - 0 1",                                 // no kings
+      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1",  // invalid side to move
+      "rnbqkbnr/pppppppp/9/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",  // rank too long
+      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP w KQkq - 0 1",           // missing ranks
+      "kk6/8/8/8/8/8/8/K7 w - - 0 1",                              // two black kings
+      "P3k3/8/8/8/8/8/8/4K3 w - - 0 1",                            // pawn on the eighth rank
+      "4k3/8/8/8/8/8/8/4K2R b K - 0 1x",                           // invalid counter
+      "4k2R/8/8/8/8/8/8/4K3 w - - 0 1",                            // side not to move in check
   };
   for (const std::string& fen : invalid) {
     std::string error;
@@ -83,7 +83,7 @@ TEST(fen_con_mas_de_dos_jaques_se_rechaza) {
   CHECK(!error.empty());
 }
 
-// Posicion imposible pero aceptada: el al paso no resuelve el jaque del caballo.
+// Impossible but accepted position: en passant does not resolve the knight's check.
 TEST(al_paso_no_es_legal_si_no_resuelve_un_jaque_de_caballo) {
   const auto pos = Position::from_fen("4k3/8/8/3pP3/8/5n2/8/4K3 w - d6 0 1");
   CHECK(pos.has_value());
@@ -130,7 +130,7 @@ TEST(is_pseudo_legal_acepta_exactamente_las_jugadas_generadas) {
   random_walks(4, 100, [](const Position& pos, const MoveList& moves) {
     for (const ExtMove& entry : moves) CHECK(pos.is_pseudo_legal(entry.move));
 
-    // Solo las jugadas de la lista deben pasar los dos filtros.
+    // Only the moves in the list must pass both filters.
     std::vector<std::uint16_t> legal;
     for (const ExtMove& entry : moves) legal.push_back(entry.move.raw());
     for (int from = 0; from < 64; ++from) {
@@ -190,7 +190,7 @@ TEST(see_valores_conocidos) {
   struct SeeCase {
     const char* fen;
     const char* move;
-    int value;  // resultado exacto del intercambio en la escala de see_value
+    int value;  // exact result of the exchange on the scale of see_value
   };
   const int pawn = see_value(PAWN);
   const int knight = see_value(KNIGHT);
@@ -248,7 +248,7 @@ TEST(tabla_cuckoo_reconoce_cada_jugada_reversible) {
   CHECK_EQ(cuckoo::init(), cuckoo::kReversibleMoves);
   int checked = 0;
   random_walks(4, 60, [&checked](const Position& pos, const MoveList& moves) {
-    // El al paso y los derechos de enroque tambien cambian la clave: ahi no aplica.
+    // En passant and castling rights also change the key: it does not apply there.
     if (pos.ep_square() != NO_SQUARE) return;
     for (const ExtMove& entry : moves) {
       const Move m = entry.move;
@@ -264,7 +264,7 @@ TEST(tabla_cuckoo_reconoce_cada_jugada_reversible) {
       CHECK(found == Move::normal(low, high));
       ++checked;
     }
-    // Una captura no es reversible: su diferencia de clave no esta en la tabla.
+    // A capture is not reversible: its key difference is not in the table.
     for (const ExtMove& entry : moves) {
       if (pos.is_capture(entry.move)) {
         CHECK(cuckoo::find(pos.key() ^ pos.after(entry.move).key()) == Move::none());

@@ -41,7 +41,7 @@ std::unique_ptr<Network> random_deep_network(std::uint64_t seed) {
   const auto uniform = [&rng](float range) {
     return (float(rng.below(20001)) / 10000.0f - 1.0f) * range;
   };
-  // Pesos de la primera capa en todo el rango de int8, para cubrir los extremos de maddubs.
+  // Weights of the first layer over the whole int8 range, to cover the extremes of maddubs.
   for (auto& w : network->l1_weights) w = std::int8_t(int(rng.below(256)) - 128);
   for (auto& b : network->l1_bias) b = uniform(1.0f);
   for (auto& w : network->l2_weights) w = uniform(1.5f);
@@ -51,7 +51,7 @@ std::unique_ptr<Network> random_deep_network(std::uint64_t seed) {
   return network;
 }
 
-// La cabeza profunda calculada de la forma mas directa, sin acumuladores ni SIMD.
+// The deep head computed in the most direct way, without accumulators or SIMD.
 Value reference_deep_eval(const Network& network, const Position& pos) {
   std::array<std::array<std::int32_t, kHidden>, COLOR_NB> hidden{};
   for (const Color perspective : {WHITE, BLACK}) {
@@ -85,7 +85,7 @@ Value reference_deep_eval(const Network& network, const Position& pos) {
   for (std::size_t o = 0; o < first.size(); ++o) {
     std::int32_t sum = 0;
     for (std::size_t i = 0; i < inputs.size(); ++i) {
-      // [cubeta][grupo de 4 entradas][neurona][entrada del grupo]
+      // [bucket][group of 4 inputs][neuron][input within the group]
       sum += inputs[i] * network.l1_weights[((bucket * kDeepInputs / 4 + i / 4) * kDeepL1 + o) * 4 + i % 4];
     }
     first[o] = screlu(float(sum) / float(kPairMax * kDeepWeightScale) + network.l1_bias[bucket * kDeepL1 + o]);
@@ -98,7 +98,7 @@ Value reference_deep_eval(const Network& network, const Position& pos) {
     }
     second[k] = screlu(sum);
   }
-  // Ocho sumas parciales por resto modulo 8, juntadas de dos en dos, y al final el sesgo.
+  // Eight partial sums by remainder modulo 8, joined in pairs, and the bias at the end.
   std::array<float, 8> lanes{};
   for (std::size_t k = 0; k < second.size(); ++k) {
     lanes[k % 8] = lanes[k % 8] + network.l3_weights[bucket * kDeepL2 + k] * second[k];
@@ -115,7 +115,7 @@ struct Frame {
 
 }  // namespace
 
-// El camino SIMD de la cabeza profunda debe dar exactamente lo mismo que el calculo directo.
+// The SIMD path of the deep head must give exactly the same as the direct computation.
 TEST(cabeza_profunda_coincide_con_el_calculo_directo) {
   const std::vector<std::string> fens = {
       "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
@@ -188,10 +188,10 @@ TEST(cabeza_profunda_se_guarda_y_se_carga_igual) {
              evaluate_from_scratch(*original, Position::startpos()));
   }
   std::remove(path.c_str());
-  CHECK(init(&error));  // deja la red integrada para el resto de los tests
+  CHECK(init(&error));  // restores the embedded network for the rest of the tests
 }
 
-// Un NaN o un peso desmesurado darian evaluaciones sin sentido o un entero desbordado.
+// A NaN or an outsized weight would give meaningless evaluations or an overflowed integer.
 TEST(cabeza_profunda_con_valores_invalidos_se_rechaza) {
   const std::string path = "test_red_profunda_invalida.nnue";
   for (const float bad : {std::nanf(""), 1e30f, -20000.0f}) {
@@ -205,8 +205,8 @@ TEST(cabeza_profunda_con_valores_invalidos_se_rechaza) {
   std::remove(path.c_str());
 }
 
-// Si el camino incremental y el recalculo difieren en un solo bit, la red evaluaria
-// distinto segun como se llego a la posicion.
+// If the incremental path and the recomputation differed in a single bit, the network would
+// evaluate differently depending on how the position was reached.
 TEST(acumulador_incremental_coincide_con_recalculo) {
   const auto network = random_network(7);
   const std::vector<std::string> fens = {
@@ -214,7 +214,7 @@ TEST(acumulador_incremental_coincide_con_recalculo) {
       "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
       "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
       "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
-      // Con reyes solos y libres, casi cada jugada cambia su cubeta o su flanco.
+      // With lone kings that move freely, almost every move changes their bucket or their flank.
       "8/8/3k4/8/8/4K3/8/8 w - - 0 1",
   };
 
@@ -236,7 +236,7 @@ TEST(acumulador_incremental_coincide_con_recalculo) {
       };
 
       for (int ply = 0; ply < 80; ++ply) {
-        // Se evalua solo a veces para ejercitar el calculo perezoso de varios niveles.
+        // It is only evaluated sometimes, to exercise the lazy computation over several plies.
         if (rng() % 3 == 0) {
           CHECK_EQ(stack->evaluate(*network, ply, get_entry),
                    evaluate_from_scratch(*network, frames[std::size_t(ply)].pos));
@@ -252,7 +252,7 @@ TEST(acumulador_incremental_coincide_con_recalculo) {
   }
 }
 
-// La cache guarda sumas de una red concreta: tras cambiar de red no debe reutilizarlas.
+// The cache stores sums of a specific network: after changing networks it must not reuse them.
 TEST(cache_de_acumuladores_no_sobrevive_a_otra_red) {
   const auto first = random_network(31);
   const auto second = random_network(32);
@@ -291,8 +291,8 @@ TEST(la_red_es_simetrica_al_invertir_colores) {
   CHECK_EQ(evaluate_from_scratch(*network, *white), evaluate_from_scratch(*network, *black));
 }
 
-// Con toda la capa saturada y los pesos en su limite, la suma no cabe en 32 bits. El archivo
-// de red admite estos pesos, asi que la evaluacion debe seguir siendo exacta.
+// With the whole layer saturated and the weights at their limit, the sum does not fit in 32 bits.
+// The network file allows these weights, so the evaluation must still be exact.
 TEST(salida_de_la_red_no_desborda_con_pesos_extremos) {
   auto network = std::make_unique<Network>();
   network->eval_scale = 1;
@@ -306,13 +306,13 @@ TEST(salida_de_la_red_no_desborda_con_pesos_extremos) {
 TEST(indice_de_entrada_refleja_cuando_el_rey_cruza) {
   CHECK(!is_mirrored(D1));
   CHECK(is_mirrored(E1));
-  // Con el rey en el flanco de rey, a1 y h1 intercambian su indice.
+  // With the king on the kingside, a1 and h1 swap their indices.
   CHECK_EQ(feature_index(WHITE, E1, W_ROOK, A1), feature_index(WHITE, D1, W_ROOK, H1));
-  // Mismo tipo de pieza propia desde la perspectiva negra, con el tablero invertido.
+  // Same type of own piece from Black's perspective, with the board flipped.
   CHECK_EQ(feature_index(WHITE, A1, W_PAWN, E2), feature_index(BLACK, A8, B_PAWN, E7));
 }
 
-// Debe coincidir con la disposicion del entrenador: si no, la red evaluaria otra posicion.
+// It must match the trainer's layout: otherwise, the network would evaluate another position.
 TEST(cubeta_de_rey_depende_de_su_casilla_relativa) {
   CHECK_EQ(king_bucket(WHITE, A1), 0);
   CHECK_EQ(king_bucket(WHITE, D1), 3);
@@ -359,7 +359,7 @@ TEST(red_rechaza_archivos_corruptos) {
   CHECK(!error.empty());
 }
 
-// Con pesos mayores la multiplicacion de 16 bits de SCReLU desbordaria sin avisar.
+// With larger weights, the 16-bit multiplication of SCReLU would overflow silently.
 TEST(red_con_pesos_de_salida_fuera_de_rango_se_rechaza) {
   auto network = random_network(9);
   network->output_weights[17] = 500;
@@ -371,7 +371,7 @@ TEST(red_con_pesos_de_salida_fuera_de_rango_se_rechaza) {
   std::remove(path.c_str());
 }
 
-// Una escala invalida produciria evaluaciones sin sentido sin ningun otro sintoma.
+// An invalid scale would produce meaningless evaluations without any other symptom.
 TEST(red_con_escala_fuera_de_rango_se_rechaza) {
   auto network = random_network(9);
   const std::string path = "test_red_escala.nnue";
@@ -404,10 +404,10 @@ TEST(red_en_formato_antiguo_se_rechaza) {
   CHECK(!error.empty());
 }
 
-// Si la red integrada no encaja, el motor jugaria con la evaluacion clasica.
+// If the embedded network does not fit, the engine would play with the classical evaluation.
 TEST(la_red_integrada_es_valida) {
   const auto embedded = embedded_network();
-  if (embedded.empty()) return;  // compilacion sin red integrada
+  if (embedded.empty()) return;  // build without an embedded network
   auto network = std::make_unique<Network>();
   std::string error;
   CHECK(parse_network(embedded, *network, &error));

@@ -12,10 +12,10 @@ constexpr int kMaxMovesToGo = 50;
 constexpr int kReservedMoves = 50;
 constexpr std::int64_t kMinimumReserveCapMs = 500;
 
-// Cada jugada cuesta reloj aunque no se piense, por los retrasos de la interfaz y del sistema.
-// Sin un incremento que lo cubra, repartir una fraccion del reloj lo lleva hasta casi cero y
-// las partidas largas se pierden por tiempo: hay que guardar para las jugadas futuras. Un
-// margen grande suele ser una precaucion, asi que no puede llevarse todo el reloj.
+// Every move costs clock time even without thinking, because of the delays of the GUI and the
+// system. Without an increment to cover it, spending a fraction of the clock on each move takes it
+// almost to zero and long games are lost on time: some time must be saved for the future moves. A
+// large overhead is usually a precaution, so it must not take the whole clock.
 std::int64_t future_moves_reserve(std::int64_t clock_ms, std::int64_t increment_ms,
                                   int move_overhead_ms) {
   const std::int64_t unpaid_overhead = std::max<std::int64_t>(move_overhead_ms - increment_ms, 0);
@@ -44,8 +44,8 @@ void TimeManager::start(const SearchLimits& limits, Color us, int game_ply, int 
   const std::int64_t remaining =
       std::max(kMinimumThinkMs, limits.time_ms[us] - std::int64_t(move_overhead_ms) - reserve);
 
-  // Sin control fijo se estiman las jugadas restantes: al principio de la partida
-  // quedan mas, asi que se reserva algo mas de tiempo para el medio juego.
+  // Without movestogo, the number of moves left is estimated: it is higher at the start of the
+  // game, so a little more time is kept for the middlegame.
   int moves_left = kDefaultMovesToGo;
   if (limits.moves_to_go > 0) {
     moves_left = std::min(limits.moves_to_go, kMaxMovesToGo);
@@ -54,8 +54,8 @@ void TimeManager::start(const SearchLimits& limits, Color us, int game_ply, int 
   }
 
   const std::int64_t base = remaining / moves_left + increment * 3 / 4;
-  // El sistema puede retrasar un hilo decenas de milisegundos y, con el reloj bajo, esa
-  // parada costaria la partida: el limite duro deja un colchon proporcional y otro fijo.
+  // The system can delay a thread by tens of milliseconds and, with a low clock, that pause would
+  // cost the game: the hard limit leaves a proportional cushion and a fixed one.
   const std::int64_t hard_limit =
       std::max(kMinimumThinkMs, remaining * 7 / 10 - std::int64_t(move_overhead_ms));
   optimum_ms_ = std::clamp(base * 7 / 10, kMinimumThinkMs, remaining);

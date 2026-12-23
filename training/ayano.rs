@@ -1,14 +1,14 @@
 /*
-Red de Ayano: (768x8hm -> HIDDEN)x2 -> 8, entrenada con datos de Leela en formato binpack.
+Ayano's network: (768x8hm -> HIDDEN)x2 -> 8, trained with Leela data in binpack format.
 
-Las cubetas de entrada dependen de la casilla del rey propio, con el tablero reflejado para
-que el rey quede siempre en el flanco de dama, y la cubeta de salida del numero de piezas.
-La disposicion debe coincidir con la del motor (src/nnue/network.h).
+The input buckets depend on the square of each side's own king, with the board mirrored so that
+the king is always on the queenside, and the output bucket on the number of pieces. The layout
+must match the engine's (src/nnue/network.h).
 
-Variables de entorno: AYANO_NET, AYANO_SB, AYANO_WDL_START, AYANO_WDL_END, AYANO_LR, AYANO_DATA.
+Environment variables: AYANO_NET, AYANO_SB, AYANO_WDL_START, AYANO_WDL_END, AYANO_LR, AYANO_DATA.
 
-Parte del ejemplo examples/progression/3_input_buckets.rs de bullet, de Jamie Whiting, con
-licencia MIT: el texto esta en LICENSE.bullet. Como usarlo: README.md de esta carpeta.
+Based on the example examples/progression/3_input_buckets.rs from bullet, by Jamie Whiting, under
+the MIT license: its text is in LICENSE.bullet. How to use it: README.md in this folder.
 */
 use bullet_lib::{
     game::{
@@ -105,7 +105,8 @@ fn main() {
             l1.forward(hidden_layer).select(output_buckets)
         });
 
-    // Con el factorizador cada peso final suma dos: asi la suma no se sale de lo cuantizable.
+    // With the factorizer, each final weight is the sum of two: with this clipping, the sum stays
+    // within the range that can be quantized.
     let stricter_clipping = AdamWParams { max_weight: 0.99, min_weight: -0.99, ..Default::default() };
     trainer.optimiser.set_params_for_weight("l0w", stricter_clipping);
     trainer.optimiser.set_params_for_weight("l0f", stricter_clipping);

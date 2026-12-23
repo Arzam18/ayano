@@ -1,5 +1,5 @@
-// Generador pseudoaleatorio SplitMix64: rapido, determinista y con semilla fija. Sigue la
-// implementacion de referencia de Sebastiano Vigna, de dominio publico.
+// SplitMix64 pseudorandom generator: fast, deterministic and with a fixed seed. It follows the
+// reference implementation by Sebastiano Vigna, which is in the public domain.
 #pragma once
 
 #include <cstdint>
@@ -18,7 +18,7 @@ class Prng {
     return z ^ (z >> 31);
   }
 
-  // Entero en [0, bound).
+  // Integer in [0, bound).
   constexpr std::uint64_t below(std::uint64_t bound) { return next() % bound; }
 
  private:

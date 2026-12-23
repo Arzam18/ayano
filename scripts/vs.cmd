@@ -1,6 +1,6 @@
 @echo off
-rem Ejecuta un comando dentro del entorno de Visual Studio (cl, cmake, ninja).
-rem Uso: scripts\vs.cmd cmake --build --preset release
+rem Runs a command inside the Visual Studio environment (cl, cmake, ninja).
+rem Usage: scripts\vs.cmd cmake --build --preset release
 setlocal
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 if not exist "%VSWHERE%" (

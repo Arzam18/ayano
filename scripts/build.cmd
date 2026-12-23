@@ -1,5 +1,5 @@
 @echo off
-rem Compila el motor. Uso: scripts\build.cmd [release^|portable^|debug]
+rem Builds the engine. Usage: scripts\build.cmd [release^|portable^|debug]
 setlocal
 set "PRESET=%~1"
 if "%PRESET%"=="" set "PRESET=release"

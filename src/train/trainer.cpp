@@ -35,7 +35,7 @@ float screlu(float x) {
   return clipped * clipped;
 }
 
-// Activaciones de una posicion: dos vectores de kHidden.
+// Activations of a position: two vectors of kHidden.
 struct Activations {
   std::array<float, kHidden> own;
   std::array<float, kHidden> other;
@@ -68,7 +68,7 @@ void compute_activations(const FloatNetwork& network, const Features& features, 
   accumulate_rows(network, features.other.data(), features.count, acts.other);
 }
 
-// Propaga el error hacia una perspectiva y acumula el gradiente de su capa de entrada.
+// Backpropagates the error to one perspective and accumulates the gradient of its input layer.
 void backprop_side(const std::array<float, kHidden>& activation, const float* output_weights,
                    float* output_gradient, const std::uint16_t* features, int count,
                    float error, FloatNetwork& gradient) {
@@ -77,7 +77,7 @@ void backprop_side(const std::array<float, kHidden>& activation, const float* ou
     const float x = activation[std::size_t(j)];
     const float clipped = std::clamp(x, 0.0f, 1.0f);
     output_gradient[j] += error * clipped * clipped;
-    // La derivada de clamp(x)^2 es 2x dentro de (0, 1) y cero fuera.
+    // The derivative of clamp(x)^2 is 2x inside (0, 1) and zero outside.
     delta[std::size_t(j)] = (x > 0.0f && x < 1.0f) ? error * output_weights[j] * 2.0f * x : 0.0f;
   }
 
@@ -94,7 +94,7 @@ class Adam {
  public:
   explicit Adam(std::size_t size) : first_(size, 0.0f), second_(size, 0.0f) {}
 
-  // Actualiza solo [begin, end), lo que permite repartir el trabajo entre hilos.
+  // Updates only [begin, end), which makes it possible to split the work among threads.
   void step(float* weights, const float* gradient, std::size_t offset, std::size_t begin,
             std::size_t end, float learning_rate, float bias1, float bias2, float clip) {
     for (std::size_t i = begin; i < end; ++i) {
@@ -119,7 +119,7 @@ void clear(FloatNetwork& network) {
   std::fill(network.output_bias.begin(), network.output_bias.end(), 0.0f);
 }
 
-// Suma el rango [begin, end) de los gradientes de todos los hilos en el primero.
+// Adds the range [begin, end) of the gradients of all the threads into the first one.
 void reduce_range(std::vector<float>& total, const std::vector<FloatNetwork>& parts,
                   std::vector<float> FloatNetwork::* member, std::size_t begin, std::size_t end) {
   for (std::size_t t = 1; t < parts.size(); ++t) {
@@ -221,7 +221,7 @@ double TrainingRun::run_epoch(std::span<const PackedPosition> data,
 
       if (thread == 0) {
         ++step_;
-        // Decaimiento exponencial desde la tasa inicial hasta la final.
+        // Exponential decay from the initial rate to the final one.
         const double progress = (double(epoch) * double(batch_count) + double(b)) / total_batches;
         learning_rate = float(config_.learning_rate *
                               std::pow(config_.final_learning_rate / config_.learning_rate,
@@ -253,7 +253,7 @@ std::optional<std::string> config_error(const TrainConfig& config) {
   if (!is_rate(config.learning_rate) || !is_rate(config.final_learning_rate)) {
     return "las tasas de aprendizaje deben ser positivas y finitas";
   }
-  // Escrito asi para rechazar tambien NaN, que no cumple ninguna comparacion.
+  // Written this way to reject NaN as well, which fails every comparison.
   if (!(config.wdl_weight >= 0.0f && config.wdl_weight <= 1.0f)) {
     return "el peso del resultado debe estar entre 0 y 1";
   }
@@ -317,7 +317,7 @@ void accumulate_gradient(const FloatNetwork& network, const Features& features, 
   compute_activations(network, features, acts);
   const float output = network_output(network, acts, features.bucket);
   const float prediction = sigmoid(output);
-  // d/dsalida de (sigmoide(salida) - objetivo)^2
+  // d/doutput of (sigmoid(output) - target)^2
   const float error = 2.0f * (prediction - target) * prediction * (1.0f - prediction);
 
   const std::size_t base = std::size_t(features.bucket) * 2 * kHidden;

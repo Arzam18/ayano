@@ -1,4 +1,4 @@
-// Condiciones de parada de una busqueda, tal como llegan por UCI.
+// Stop conditions of a search, as they arrive through UCI.
 #pragma once
 
 #include <array>
@@ -16,8 +16,8 @@ struct SearchLimits {
   int moves_to_go = 0;
   int depth = 0;
   int mate = 0;
-  std::uint64_t nodes = 0;       // limite estricto
-  std::uint64_t soft_nodes = 0;  // termina la iteracion en curso al superarlo
+  std::uint64_t nodes = 0;       // strict limit
+  std::uint64_t soft_nodes = 0;  // once exceeded, it stops after the current iteration
   bool infinite = false;
   bool ponder = false;
   std::vector<Move> search_moves;

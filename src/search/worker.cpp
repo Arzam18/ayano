@@ -28,7 +28,7 @@ void fill_zero(Array& array) {
 
 }  // namespace
 
-// Con nivel reducido se analizan varias jugadas para poder elegir una peor.
+// With a reduced level several moves are analyzed, so that a worse one can be chosen.
 int SearchShared::effective_multi_pv() const {
   constexpr int kSkillCandidates = 4;
   return skill_level < kMaxSkillLevel ? std::max(multi_pv, kSkillCandidates) : multi_pv;
@@ -126,8 +126,8 @@ void Worker::iterate_depth() {
   const SearchLimits& limits = shared_.limits;
   const std::size_t multi_pv =
       std::min(std::size_t(shared_.effective_multi_pv()), root_moves_.size());
-  // Con muy poco tiempo la interfaz tarda mas en leer las lineas que el motor en escribirlas,
-  // y ese retraso se descuenta del reloj: solo se informa del resultado final.
+  // With very little time the GUI takes longer to read the lines than the engine takes to write
+  // them, and that delay is deducted from the clock: only the final result is reported.
   const bool quiet =
       !limits.ponder && shared_.time.has_limit() && shared_.time.maximum_ms() < kQuietBelowMs;
   bool unreported = false;
@@ -209,7 +209,7 @@ void Worker::report_pv(int depth) {
       std::min(std::size_t(shared_.effective_multi_pv()), root_moves_.size());
   for (std::size_t i = 0; i < lines; ++i) {
     const RootMove& root_move = root_moves_[i];
-    if (root_move.score == -VALUE_INFINITE) continue;  // aun sin resultado en esta iteracion
+    if (root_move.score == -VALUE_INFINITE) continue;  // no result yet in this iteration
     SearchInfo info;
     info.depth = depth;
     info.sel_depth = root_move.sel_depth;
@@ -226,7 +226,7 @@ void Worker::report_pv(int depth) {
 }
 
 void Worker::check_limits() {
-  // Se estima con el contador propio: es barato y permite comprobar en cada nodo.
+  // The total node count is estimated from this thread's counter: cheap enough for every node.
   const SearchLimits& limits = shared_.limits;
   if (limits.nodes > 0 && nodes() * shared_.workers.size() >= limits.nodes) {
     shared_.stop.store(true, std::memory_order_relaxed);
@@ -242,8 +242,8 @@ void Worker::check_limits() {
   }
 }
 
-// Decide si empezar otra iteracion: una mejor jugada estable y dominante necesita
-// menos tiempo; un cambio de jugada o una caida de la evaluacion, mas.
+// Decides whether to start another iteration: a stable and dominant best move needs less time; a
+// change of move or a drop in the evaluation, more.
 void Worker::decide_stop_after_iteration() {
   const SearchLimits& limits = shared_.limits;
   const RootMove& best = root_moves_[0];
@@ -261,8 +261,8 @@ void Worker::decide_stop_after_iteration() {
   }
   if (!shared_.time.has_limit()) return;
 
-  // Un mate demostrado no mejora pensando mas: basta con haber buscado mas
-  // profundo que la distancia al mate.
+  // A proven mate does not improve with more thinking: it is enough to have searched deeper than
+  // the distance to mate.
   if (is_mate_score(best.score) && root_depth_ > 2 * (VALUE_MATE - std::abs(best.score)) + 2 &&
       !shared_.pondering.load(std::memory_order_relaxed)) {
     shared_.stop.store(true, std::memory_order_relaxed);
@@ -298,16 +298,16 @@ bool Worker::is_repetition(const Position& pos, int ply) const {
   int previous_occurrences = 0;
   for (int back = 4; back <= limit; back += 2) {
     if (key_history_[std::size_t(index - back)] != key) continue;
-    if (back < ply) return true;  // dentro del arbol basta con una repeticion
+    if (back < ply) return true;  // inside the tree one repetition is enough
     if (++previous_occurrences >= 2) return true;
   }
   return false;
 }
 
-// Comprueba si el bando al que le toca puede volver con una jugada a una posicion ya vista.
-// Mira las posiciones en las que le tocaba al rival (impares hacia atras): si las jugadas del
-// rival desde entonces se anulan entre si (`others` == 0) y la diferencia de clave es la de
-// una sola jugada de pieza con el camino libre, esa jugada repite la posicion.
+// Checks whether the side to move can return, with one move, to a position already seen. It looks
+// at the positions in which it was the opponent's turn (an odd number of plies back): if the
+// opponent's moves since then cancel each other out (`others` == 0) and the key difference is that
+// of a single piece move with a clear path, that move repeats the position.
 bool Worker::has_upcoming_repetition(const Position& pos, int ply) const {
   const int index = game_length_ + ply;
   const int end = std::min(pos.rule50(), index);
@@ -321,11 +321,11 @@ bool Worker::has_upcoming_repetition(const Position& pos, int ply) const {
     if (others != 0) continue;
     const Move m = cuckoo::find(key ^ key_at(back));
     if (m == Move::none() || (attacks::between(m.from(), m.to()) & pos.pieces())) continue;
-    // La pieza que se moveria debe ser del bando al que le toca.
+    // The piece that would move must belong to the side to move.
     const Piece mover = pos.piece_on(pos.is_empty(m.from()) ? m.to() : m.from());
     if (mover == NO_PIECE || color_of(mover) != pos.side_to_move()) continue;
-    if (back < ply) return true;  // dentro del arbol basta con volver una vez
-    // Antes de la raiz, como en is_repetition, la posicion debe haberse repetido ya.
+    if (back < ply) return true;  // inside the tree returning once is enough
+    // Before the root, as in is_repetition, the position must have been repeated already.
     for (int earlier = back + 4; earlier <= end; earlier += 2) {
       if (key_at(earlier) == key_at(back)) return true;
     }
@@ -333,8 +333,8 @@ bool Worker::has_upcoming_repetition(const Position& pos, int ply) const {
   return false;
 }
 
-// Si se puede repetir, el bando al que le toca tiene al menos tablas: alfa sube a ese valor.
-// Devuelve true si con eso ya se alcanza beta.
+// If the position can be repeated, the side to move has at least a draw: alpha goes up to that
+// value. Returns true if that already reaches beta.
 bool Worker::claim_upcoming_draw(const Position& pos, int ply, Value& alpha, Value beta) const {
   const Value draw = draw_value();
   if (alpha >= draw || !has_upcoming_repetition(pos, ply)) return false;
@@ -355,7 +355,7 @@ Value Worker::evaluate(int ply) {
     value = accumulators_->evaluate(*network, ply,
                                     [this](int p) -> const StackEntry& { return *entry(p); });
 #ifdef AYANO_VERIFY_NNUE
-    // Diagnostico: el camino incremental debe coincidir siempre con el recalculo.
+    // Diagnostic: the incremental path must always match the recomputation.
     if (value != nnue::evaluate_from_scratch(*network, pos)) {
       std::cerr << "NNUE desincronizada en ply " << ply << ": " << pos.fen() << std::endl;
       std::abort();
@@ -364,7 +364,7 @@ Value Worker::evaluate(int ply) {
   } else {
     value = classical::evaluate(pos);
   }
-  // Acercarse a la regla de las 50 jugadas hace menos valiosa la ventaja.
+  // Getting closer to the 50-move rule makes the advantage less valuable.
   value = value * (200 - pos.rule50()) / 200;
   return std::clamp(value, VALUE_MATED_IN_MAX_PLY + 1, VALUE_MATE_IN_MAX_PLY - 1);
 }

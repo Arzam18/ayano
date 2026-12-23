@@ -7,7 +7,7 @@ namespace ayano {
 
 namespace {
 
-// Derechos que sobreviven cuando una pieza sale o llega a cada casilla.
+// Rights that survive when a piece leaves or reaches each square.
 constexpr std::array<std::uint8_t, SQUARE_NB> make_castling_masks() {
   std::array<std::uint8_t, SQUARE_NB> masks{};
   for (auto& mask : masks) mask = ALL_CASTLING;
@@ -78,8 +78,8 @@ void Position::update_castling_rights(Square from, Square to) {
   castling_ = std::uint8_t(remaining);
 }
 
-// Solo se registra la casilla al paso si un peon rival puede capturar: asi dos
-// posiciones identicas a efectos de repeticion comparten clave.
+// The en passant square is only recorded if an enemy pawn can capture: that way two positions that
+// are identical for repetition purposes share their key.
 void Position::set_en_passant_if_capturable(Square from, Square to) {
   const Color mover = color_of(board_[to]);
   const Square passed = Square((int(from) + int(to)) / 2);
@@ -181,7 +181,7 @@ void Position::apply_null_to(Position& out) const {
   out.rule50_ = rule50_ + 1;
   out.game_ply_ = game_ply_ + 1;
   out.stm_ = ~stm_;
-  // Ningun rey esta en jaque: la jugada nula no se permite estando en jaque.
+  // Neither king is in check: the null move is not allowed while in check.
   out.checkers_ = 0;
 }
 
@@ -196,8 +196,8 @@ bool Position::is_legal(Move m) const {
     const Square captured_sq = to - pawn_push(us);
     const Bitboard occupied =
         (pieces() ^ square_bb(from) ^ square_bb(captured_sq)) | square_bb(to);
-    // Se miran todos los atacantes y no solo las piezas deslizantes: un FEN imposible
-    // puede traer un jaque de caballo que el al paso no resuelve.
+    // All the attackers are checked, not just the sliding pieces: an impossible FEN may contain a
+    // knight check that en passant does not resolve.
     return !(attackers_to(ksq, occupied) & by_color_[them] & occupied);
   }
 
@@ -231,7 +231,7 @@ bool Position::is_pseudo_legal(Move m) const {
   if (by_color_[us] & square_bb(to)) return false;
 
   if (type_of(pc) == PAWN) {
-    if (relative_rank(us, to) == 7) return false;  // debe ser una jugada de promocion
+    if (relative_rank(us, to) == 7) return false;  // must be a promotion move
     const Direction up = pawn_push(us);
     const bool capture = (attacks::pawn(us, from) & by_color_[~us] & square_bb(to)) != 0;
     const bool single_push = from + up == to && is_empty(to);
@@ -244,7 +244,7 @@ bool Position::is_pseudo_legal(Move m) const {
 
   if (!checkers_) return true;
 
-  // En jaque, solo cuentan las jugadas que podrian resolverlo.
+  // When in check, only the moves that could resolve it count.
   if (type_of(pc) == KING) {
     return !(attackers_to(to, pieces() ^ square_bb(from)) & by_color_[~us]);
   }
@@ -261,7 +261,7 @@ bool Position::gives_check(Move m) const {
   const Square ksq = king_sq_[them];
   const Bitboard king_bb = square_bb(ksq);
 
-  // Jaque a la descubierta: la pieza abandona la linea hacia el rey rival.
+  // Discovered check: the piece leaves the line toward the enemy king.
   if ((blockers_[them] & square_bb(from)) && !attacks::aligned(from, to, ksq)) return true;
 
   const Bitboard occupied = (pieces() ^ square_bb(from)) | square_bb(to);

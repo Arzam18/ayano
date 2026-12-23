@@ -1,7 +1,7 @@
-// Compara redes y evaluacion clasica sobre datos de entrenamiento, sin jugar partidas:
-// mide con que precision cada una predice el resultado y la evaluacion de la busqueda.
+// Compares networks and the classical evaluation on training data, without playing games: it
+// measures how accurately each one predicts the result and the evaluation of the search.
 //
-// Uso: netcheck --data data/gen0.bin --net nets/x.nnue [--net otra.nnue] [--samples 200000]
+// Usage: netcheck --data data/gen0.bin --net nets/x.nnue [--net other.nnue] [--samples 200000]
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -23,15 +23,15 @@ using namespace ayano;
 
 namespace {
 
-// Escala fija para que las metricas de redes distintas sean comparables.
+// Fixed scale so that the metrics of different networks are comparable.
 constexpr double kScale = 200.0;
 
 double sigmoid(double x) { return 1.0 / (1.0 + std::exp(-x)); }
 
 struct Metrics {
-  double result_error = 0;  // error cuadratico contra el resultado de la partida
-  double score_error = 0;   // error cuadratico contra sigmoide(evaluacion de la busqueda)
-  double absolute_cp = 0;   // diferencia media en centipeones con la busqueda
+  double result_error = 0;  // squared error against the result of the game
+  double score_error = 0;   // squared error against sigmoid(evaluation of the search)
+  double absolute_cp = 0;   // mean difference in centipawns from the search
   std::uint64_t count = 0;
 
   void add(Value eval, const nnue::PackedPosition& sample) {
@@ -81,7 +81,7 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  // Muestra aleatoria repartida por todo el archivo.
+  // Random sample spread over the whole file.
   std::vector<nnue::PackedPosition> sample;
   std::vector<Position> positions;
   std::ifstream in(data_path, std::ios::binary);

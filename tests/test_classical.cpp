@@ -19,7 +19,7 @@ int evaluate_fen(const std::string& fen) {
   return pos ? int(classical::evaluate(*pos)) : 0;
 }
 
-// Da la vuelta al tablero y cambia los colores: para el bando con turno es la misma posicion.
+// Flips the board and swaps the colors: for the side to move it is the same position.
 std::string mirrored_board(const std::string& board) {
   std::vector<std::string> ranks(1);
   for (const char c : board) {

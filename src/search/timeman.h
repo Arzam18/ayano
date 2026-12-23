@@ -1,4 +1,4 @@
-// Reparto del tiempo: decide cuanto pensar en esta jugada.
+// Time management: decides how long to think about this move.
 #pragma once
 
 #include <chrono>
@@ -13,9 +13,9 @@ class TimeManager {
   void start(const SearchLimits& limits, Color us, int game_ply, int move_overhead_ms);
 
   std::int64_t elapsed_ms() const;
-  // Objetivo orientativo: se revisa al terminar cada iteracion.
+  // Approximate target: it is reviewed at the end of each iteration.
   std::int64_t optimum_ms() const { return optimum_ms_; }
-  // Limite duro: la busqueda se corta aunque este a mitad de una iteracion.
+  // Hard limit: the search is stopped even if it is halfway through an iteration.
   std::int64_t maximum_ms() const { return maximum_ms_; }
   bool has_limit() const { return maximum_ms_ > 0; }
 

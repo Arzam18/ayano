@@ -1,11 +1,11 @@
-"""Busca secuencias compartidas entre nuestro codigo y el de otros motores.
+"""Searches for sequences shared between our code and that of other engines.
 
-Uso: python -I similarity.py <carpetas propias separadas por comas> <carpeta ajena> [...]
+Usage: python -I similarity.py <own folders separated by commas> <foreign folder> [...]
 
-Compara de tres formas: tokens tal cual, para copias literales; identificadores sustituidos,
-para copias con nombres cambiados; y solo numeros, para tablas y constantes, que tambien
-detecta coincidencias con codigo en otro lenguaje. Nunca imprime el codigo ajeno: solo
-longitudes, nombres de archivo y nuestras propias lineas.
+It compares in three ways: tokens as they are, for literal copies; identifiers replaced, for
+copies with changed names; and numbers only, for tables and constants, which also detects
+matches with code in another language. It never prints the foreign code: only lengths, file
+names and our own lines.
 """
 import pathlib
 import re
@@ -34,7 +34,7 @@ SUFFIXES = {'.cpp', '.h', '.hpp', '.c', '.cc', '.rs'}
 
 
 def tokenize(path):
-    """Devuelve dos listas paralelas, tokens y lineas, sin comentarios ni preprocesador."""
+    """Returns two parallel lists, tokens and lines, without comments or preprocessor lines."""
     text = path.read_text(encoding='utf-8', errors='replace')
     text = re.sub(r'^[ \t]*#.*(?:\\\n.*)*$', lambda m: '\n' * m.group(0).count('\n'), text,
                   flags=re.M)
@@ -68,7 +68,7 @@ def normalized(tokens):
 def number_value(token):
     text = re.sub(r"['_]", '', token).lower()
     suffixes = 'u|l|ul|ull|ll|i8|i16|i32|i64|u8|u16|u32|u64|usize|isize'
-    if not text.startswith('0x'):  # en hexadecimal, la f es una cifra
+    if not text.startswith('0x'):  # in hexadecimal, f is a digit
         suffixes += '|f'
     return re.sub(rf'(?<=[0-9a-f])({suffixes})$', '', text)
 
@@ -115,7 +115,7 @@ def longest_match(ours, start, theirs, candidates, size):
 
 
 def interesting_numbers(window):
-    """Descarta rellenos y series triviales, que aparecen en cualquier programa."""
+    """Discards padding and trivial series, which appear in any program."""
     if len(set(window)) < 5:
         return False
     try:

@@ -1,5 +1,4 @@
-// Mini framework de tests: sin dependencias externas para que el proyecto
-// compile solo con el compilador.
+// Mini test framework: no external dependencies, so that the project builds with just the compiler.
 #pragma once
 
 #include <iostream>

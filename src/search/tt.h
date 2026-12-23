@@ -1,9 +1,8 @@
-// Tabla de transposicion compartida por todos los hilos, sin bloqueos.
+// Lockless transposition table shared by all the threads.
 //
-// Cada entrada son dos enteros atomicos de 64 bits: los datos y (clave XOR datos).
-// Si dos hilos escriben a la vez y una lectura mezcla mitades, la comprobacion
-// del XOR falla y la entrada simplemente no se usa. Las operaciones relajadas
-// compilan a instrucciones normales, asi que la seguridad no cuesta velocidad.
+// Each entry is two 64-bit atomic integers: the data and (key XOR data). If two threads write at
+// the same time and a read mixes halves, the XOR check fails and the entry is simply not used.
+// The relaxed operations compile to normal instructions, so safety does not cost speed.
 #pragma once
 
 #include <array>
@@ -35,7 +34,7 @@ class TranspositionTable {
  public:
   TranspositionTable();
 
-  // Devuelve false si no hay memoria; en ese caso conserva el tamano anterior.
+  // Returns false if there is not enough memory; in that case it keeps the previous size.
   bool resize(std::size_t megabytes);
   void clear();
   void new_search() { generation_ = (generation_ + 1) & kGenerationMask; }
@@ -43,7 +42,7 @@ class TranspositionTable {
   bool probe(Key key, TTData& data) const;
   void store(Key key, Value value, Value eval, int depth, Bound bound, Move move, bool pv);
   void prefetch(Key key) const;
-  int hashfull() const;  // ocupacion en tantos por mil
+  int hashfull() const;  // occupancy in permille
 
  private:
   static constexpr int kBucketSize = 4;
@@ -66,7 +65,7 @@ class TranspositionTable {
   unsigned generation_ = 0;
 };
 
-// Las puntuaciones de mate se guardan relativas a la posicion, no a la raiz.
+// Mate scores are stored relative to the position, not to the root.
 constexpr Value value_to_tt(Value v, int ply) {
   if (v == VALUE_NONE) return v;
   if (v >= VALUE_MATE_IN_MAX_PLY) return v + ply;

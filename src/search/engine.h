@@ -1,5 +1,5 @@
-// Fachada de la busqueda: gestiona los hilos y expone una API sencilla, tanto
-// asincrona (para UCI) como bloqueante (para generar datos y para los tests).
+// Search facade: it manages the threads and exposes a simple API, both asynchronous (for UCI) and
+// blocking (for data generation and for the tests).
 #pragma once
 
 #include <cstdint>
@@ -28,7 +28,7 @@ class Engine {
   Engine(const Engine&) = delete;
   Engine& operator=(const Engine&) = delete;
 
-  // Ambas devuelven false si no hay memoria; entonces se conserva lo anterior.
+  // Both return false if there is not enough memory; then the previous setup is kept.
   bool set_threads(int count);
   bool set_hash_mb(std::size_t megabytes);
   void set_multi_pv(int lines) { shared_.multi_pv = lines; }
@@ -39,14 +39,14 @@ class Engine {
   void clear_hash() { shared_.tt.clear(); }
   void new_game();
 
-  // Inicia la busqueda en otro hilo. `game_keys` son las claves de las posiciones
-  // anteriores a `root`, necesarias para detectar repeticiones.
+  // Starts the search in another thread. `game_keys` are the keys of the positions before `root`,
+  // needed to detect repetitions.
   void start(const Position& root, std::span<const Key> game_keys, const SearchLimits& limits);
   void stop();
   void ponder_hit();
   void wait();
 
-  // Busca en el hilo actual y devuelve el resultado al terminar.
+  // Searches in the current thread and returns the result when it finishes.
   SearchResult search_blocking(const Position& root, std::span<const Key> game_keys,
                                const SearchLimits& limits);
 

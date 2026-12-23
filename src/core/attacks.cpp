@@ -62,7 +62,7 @@ void init_leapers() {
   }
 }
 
-// Las casillas del borde no cambian el ataque, asi que no forman parte de la mascara.
+// The squares on the edge do not change the attack, so they are not part of the mask.
 Bitboard relevant_mask(Square s, const std::array<Direction, 4>& directions) {
   const Bitboard edges = ((RANK_1_BB | RANK_8_BB) & ~rank_bb(rank_of(s))) |
                          ((FILE_A_BB | FILE_H_BB) & ~file_bb(file_of(s)));
@@ -70,7 +70,7 @@ Bitboard relevant_mask(Square s, const std::array<Direction, 4>& directions) {
 }
 
 #ifndef AYANO_USE_PEXT
-// Busca un multiplicador sin colisiones destructivas para esta casilla.
+// Looks for a multiplier without destructive collisions for this square.
 Bitboard find_magic(SliderEntry& entry, const std::vector<Bitboard>& occupancies,
                     const std::vector<Bitboard>& references, Bitboard* table, Prng& rng) {
   const std::size_t size = occupancies.size();
@@ -113,7 +113,7 @@ void init_sliders(std::array<SliderEntry, SQUARE_NB>& entries, Bitboard* table,
     occupancies.clear();
     references.clear();
     Bitboard subset = 0;
-    do {  // Recorre todos los subconjuntos de la mascara (carry-rippler).
+    do {  // Goes through all the subsets of the mask (carry-rippler).
       occupancies.push_back(subset);
       references.push_back(slide(s, subset, directions));
       subset = (subset - entry.mask) & entry.mask;

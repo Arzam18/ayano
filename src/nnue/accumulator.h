@@ -1,6 +1,6 @@
-// Acumuladores NNUE: la suma de pesos de las piezas presentes se actualiza de forma
-// incremental, porque una jugada solo cambia de dos a cuatro entradas de la red. El
-// calculo es perezoso: solo se hace para los nodos que realmente se evaluan.
+// NNUE accumulators: the sum of the weights of the pieces on the board is updated incrementally,
+// because a move only changes two to four inputs of the network. The computation is lazy: it is
+// only done for the nodes that are actually evaluated.
 #pragma once
 
 #include <array>
@@ -16,14 +16,14 @@ struct alignas(64) Accumulator {
   std::array<std::array<std::int16_t, kHidden>, COLOR_NB> values;
 };
 
-// Ultimo acumulador visto para una perspectiva, cubeta de rey y flanco, con las piezas que
-// suma. Al cambiar de cubeta basta con corregir las piezas que difieren, no sumarlas todas.
+// Last accumulator seen for a perspective, king bucket and flank, with the pieces it adds up. When
+// the bucket changes, it is enough to correct the pieces that differ, instead of adding them all.
 struct alignas(64) RefreshEntry {
   std::array<std::int16_t, kHidden> values;
   std::array<Bitboard, PIECE_NB> pieces;
 };
 
-// Evaluacion completa de una posicion, sin estado incremental.
+// Full evaluation of a position, without incremental state.
 Value evaluate_from_scratch(const Network& network, const Position& pos);
 
 class AccumulatorStack {
@@ -33,7 +33,7 @@ class AccumulatorStack {
   void reset() {
     computed_.fill(false);
     null_move_.fill(false);
-    cache_ready_ = false;  // la red activa pudo cambiar entre dos busquedas
+    cache_ready_ = false;  // the active network may have changed between two searches
   }
   void on_move(int ply) {
     computed_[std::size_t(ply)] = false;
@@ -44,7 +44,7 @@ class AccumulatorStack {
     null_move_[std::size_t(ply)] = true;
   }
 
-  // `get_entry(ply)` debe devolver algo con los miembros `pos` y `move`.
+  // `get_entry(ply)` must return something with the members `pos` and `move`.
   template <typename Getter>
   Value evaluate(const Network& network, int ply, Getter&& get_entry) {
     int base = ply;

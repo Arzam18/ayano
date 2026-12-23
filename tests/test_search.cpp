@@ -46,7 +46,7 @@ TEST(encuentra_mate_en_uno) {
 }
 
 TEST(encuentra_mate_en_dos) {
-  // 1.Dh6+ Rxh6 2.Axf6++ (jaque doble de alfil y torre).
+  // 1.Qh6+ Kxh6 2.Bxf6++ (double check by bishop and rook).
   expect_mate("r1bq2r1/b4pk1/p1pp1p2/1p2pP2/1P2P1PB/3P4/1PPQ2P1/R3K2R w KQ - 0 1", 12, 2, "d2h6");
 }
 
@@ -65,8 +65,8 @@ TEST(detecta_que_recibe_mate) {
 }
 
 TEST(sin_jugadas_legales_no_hay_jugada) {
-  CHECK(search_fen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1").best == Move::none());      // ahogado
-  CHECK(search_fen("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1").best == Move::none());      // mate
+  CHECK(search_fen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1").best == Move::none());      // stalemate
+  CHECK(search_fen("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1").best == Move::none());      // checkmate
 }
 
 TEST(con_dama_de_mas_da_mate_y_no_ahoga) {
@@ -80,7 +80,7 @@ TEST(material_insuficiente_es_tablas) {
 }
 
 TEST(perdiendo_busca_la_triple_repeticion) {
-  // Torre contra dama: pierde, salvo que Td8+ repita por tercera vez una posicion.
+  // Rook against queen: it loses, unless Rd8+ repeats a position for the third time.
   const auto pos = Position::from_fen("7k/8/8/8/8/1q6/8/K2R4 w - - 8 20");
   CHECK(pos.has_value());
   if (!pos) return;
@@ -102,16 +102,16 @@ TEST(perdiendo_busca_la_triple_repeticion) {
 }
 
 TEST(una_repeticion_dentro_del_arbol_cuenta_como_tablas) {
-  // Con rey y peon bloqueado no hay progreso: la busqueda debe terminar en tablas.
+  // With only kings and blocked pawns there is no progress: the search must end in a draw.
   const SearchResult result = search_fen("8/8/8/1k6/1p6/1P6/1K6/8 w - - 0 1", 20);
   CHECK(result.score >= -30 && result.score <= 30);
 }
 
 TEST(regla_de_cincuenta_jugadas) {
-  // Con el contador a 99, cualquier jugada que no sea mate termina en tablas.
+  // With the counter at 99, any move that is not mate ends in a draw.
   const SearchResult result = search_fen("7k/8/8/8/8/8/8/KR6 w - - 99 80", 6);
   CHECK(result.score >= -2 && result.score <= 2);
-  // Pero un mate en la ultima jugada permitida sigue siendo mate.
+  // But a mate on the last allowed move is still mate.
   const SearchResult mate = search_fen("7k/8/6K1/8/8/8/8/1R6 w - - 99 80", 6);
   CHECK_EQ(mate.score, mate_in(1));
 }
@@ -286,7 +286,7 @@ TEST(la_promocion_a_dama_se_prueba_antes_que_las_tranquilas) {
   if (!pos) return;
   auto histories = std::make_unique<Histories>();
   std::memset(static_cast<void*>(histories.get()), 0, sizeof(Histories));
-  // Un historial de capturas muy negativo no debe relegar la promocion al final.
+  // A very negative capture history must not relegate the promotion to the end.
   histories->capture[W_PAWN][A8][NO_PIECE_TYPE] = -8000;
   const ContinuationRefs refs = {&histories->sentinel, &histories->sentinel,
                                  &histories->sentinel, &histories->sentinel};
@@ -295,7 +295,7 @@ TEST(la_promocion_a_dama_se_prueba_antes_que_las_tranquilas) {
   CHECK(picker.next() == Move::promotion(A7, A8, QUEEN));
 }
 
-// AddressSanitizer aborta ante una reserva tan grande en vez de dejar que falle.
+// AddressSanitizer aborts on such a large allocation instead of letting it fail.
 #ifndef __SANITIZE_ADDRESS__
 TEST(tabla_hash_sobrevive_a_un_tamano_imposible) {
   TranspositionTable table;

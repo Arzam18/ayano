@@ -10,7 +10,7 @@ namespace ayano {
 
 namespace {
 
-// Margen de error permitido por nivel: a menor nivel, peores jugadas son aceptables.
+// Error margin allowed per level: the lower the level, the worse the moves that are acceptable.
 constexpr int kSkillMarginPerLevel = 18;
 
 std::uint64_t time_based_seed() {
@@ -72,7 +72,7 @@ void Engine::run_threads() {
   }
   workers_[0]->run();
 
-  // UCI no permite responder mientras se medita o en modo infinito.
+  // UCI does not allow answering while pondering or in infinite mode.
   while (!shared_.stop.load(std::memory_order_relaxed) &&
          (shared_.pondering.load(std::memory_order_relaxed) || shared_.limits.infinite)) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -109,8 +109,8 @@ void Engine::wait() {
   if (search_thread_.joinable()) search_thread_.join();
 }
 
-// Con varios hilos cada uno puede preferir una jugada: votan segun la profundidad
-// alcanzada y la puntuacion. Un mate demostrado gana directamente.
+// With several threads each one may prefer a different move: they vote according to the depth
+// reached and the score. A proven mate wins outright.
 const Worker& Engine::pick_best_worker() const {
   const Worker* best = workers_[0].get();
   if (workers_.size() == 1 || shared_.effective_multi_pv() > 1) return *best;
@@ -143,14 +143,14 @@ const Worker& Engine::pick_best_worker() const {
   return *best;
 }
 
-// Elige al azar entre las jugadas analizadas que no sean demasiado peores que la mejor.
+// Picks at random among the analyzed moves that are not too much worse than the best one.
 Move Engine::pick_with_skill(const Worker& worker) const {
   const std::span<const RootMove> moves = worker.root_moves();
   const std::size_t analyzed =
       std::min(std::size_t(shared_.effective_multi_pv()), moves.size());
   const Value margin = (kMaxSkillLevel - shared_.skill_level) * kSkillMarginPerLevel;
   const Value top = moves[0].score;
-  // Un mate a favor se juega siempre: fallarlo seria un error demasiado artificial.
+  // A mate in the engine's favor is always played: missing it would be too artificial a mistake.
   if (top >= VALUE_MATE_IN_MAX_PLY) return moves[0].move;
 
   std::size_t acceptable = 1;

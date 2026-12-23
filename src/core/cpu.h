@@ -1,5 +1,5 @@
-// Comprueba al arrancar que la CPU tiene las instrucciones usadas al compilar, para dar
-// un mensaje claro en lugar de terminar con una instruccion ilegal.
+// Checks at startup that the CPU has the instructions used by the build, to give a clear message
+// instead of dying with an illegal instruction.
 #pragma once
 
 #if defined(_MSC_VER)

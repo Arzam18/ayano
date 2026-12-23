@@ -1,11 +1,11 @@
-"""Convierte una red de cabeza profunda de bullet al formato ENQ3 de Ayano y comprueba que el
-motor evalua igual que una referencia escrita aparte.
+"""Converts a deep-head network from bullet to Ayano's ENQ3 format and checks that the engine
+evaluates the same as a reference written separately.
 
-La referencia sigue las reglas del entrenador (tablero relativo al bando con turno, parejas de la
-neurona i con la i + HIDDEN / 2) y repite en float32, en el mismo orden, las capas en coma flotante:
-asi el motor debe coincidir al centipeon.
-Uso: convert_deep_net.py checkpoints/x/quantised.bin salida.nnue [escala] [motor]
-Con --sintetica en lugar del primer argumento genera una red aleatoria para probar el conversor.
+The reference follows the trainer's rules (board relative to the side to move, pairs of neuron i
+with neuron i + HIDDEN / 2) and repeats the floating-point layers in float32, in the same order:
+that way the engine must match it to the centipawn.
+Usage: convert_deep_net.py checkpoints/x/quantised.bin output.nnue [scale] [engine]
+With --sintetica instead of the first argument it generates a random network to test the converter.
 """
 import pathlib
 import struct
@@ -14,8 +14,8 @@ import sys
 import chess
 import numpy as np
 
-# Posiciones, lectura del motor y entradas, de convert_net.py: sus posiciones tienen el contador
-# de 50 jugadas a cero, porque el motor atenua la evaluacion.
+# Positions, reading of the engine and inputs, from convert_net.py: its positions have the 50-move
+# counter at zero, because the engine scales the evaluation down.
 from convert_net import TEST_FENS, engine_evals, perspective_features
 
 BUCKETS, HIDDEN, L1, L2 = 8, 1024, 16, 32
@@ -23,7 +23,7 @@ INPUTS = 768 * BUCKETS
 QA, Q1 = 255, 64
 PAIR_SHIFT, PAIR_MAX = 9, (255 * 255) >> 9
 MAGIC = b'ENQ3'
-SECTIONS = [  # nombre, tipo, cantidad
+SECTIONS = [  # name, type, count
     ('l0w', '<i2', INPUTS * HIDDEN),
     ('l0b', '<i2', HIDDEN),
     ('l1w', 'i1', BUCKETS * L1 * HIDDEN),
@@ -92,8 +92,8 @@ def evaluate(sections, fen, scale):
         for o in range(L1):
             total = total + sections['l2w'][(bucket * L2 + k) * L1 + o] * first[o]
         second.append(screlu(total))
-    # Tercera capa como en el motor: ocho sumas parciales por resto modulo 8, juntadas de dos en
-    # dos ((0+4) + (2+6)) + ((1+5) + (3+7)), y al final el sesgo.
+    # Third layer as in the engine: eight partial sums by remainder modulo 8, joined in pairs
+    # ((0+4) + (2+6)) + ((1+5) + (3+7)), and the bias at the end.
     lanes = [f32(0)] * 8
     for k in range(L2):
         lanes[k % 8] = lanes[k % 8] + sections['l3w'][bucket * L2 + k] * second[k]
@@ -103,9 +103,9 @@ def evaluate(sections, fen, scale):
 
 
 def write_network(sections, target, scale):
-    # bullet guarda las capas como [cubeta][neurona][entrada]. El motor quiere la primera como
-    # [cubeta][grupo de 4 entradas][neurona][entrada del grupo] y la segunda como
-    # [cubeta][entrada][neurona]. Las demas secciones van tal cual.
+    # bullet stores the layers as [bucket][neuron][input]. The engine wants the first one as
+    # [bucket][group of 4 inputs][neuron][input within the group] and the second one as
+    # [bucket][input][neuron]. The other sections go as they are.
     engine_layout = dict(sections)
     engine_layout['l1w'] = sections['l1w'].reshape(BUCKETS, L1, HIDDEN // 4, 4).transpose(0, 2, 1, 3)
     engine_layout['l2w'] = sections['l2w'].reshape(BUCKETS, L2, L1).transpose(0, 2, 1)
@@ -117,7 +117,7 @@ def write_network(sections, target, scale):
 
 
 def pair_activity(sections, fens):
-    """Veces que cada pareja de neuronas da un producto distinto de cero, en ambas perspectivas."""
+    """Times each pair of neurons gives a nonzero product, in both perspectives."""
     weights = sections['l0w'].reshape(INPUTS, HIDDEN).astype(np.int64)
     bias = sections['l0b'].astype(np.int64)
     counts = np.zeros(HIDDEN // 2, dtype=np.int64)
@@ -133,8 +133,9 @@ def pair_activity(sections, fens):
 
 
 def permute_pairs(sections, fens):
-    """Ordena las parejas de la mas a la menos activa. La red evalua exactamente igual, pero las
-    activas quedan juntas y el motor salta mas grupos de 4 entradas a cero (idea de Stockfish)."""
+    """Sorts the pairs from most to least active. The network evaluates exactly the same, but the
+    active ones end up together, so the engine skips more groups of 4 zero inputs. The idea comes
+    from Stockfish."""
     order = np.argsort(-pair_activity(sections, fens), kind='stable')
     neurons = np.concatenate([order, order + HIDDEN // 2])
     permuted = dict(sections)
@@ -162,7 +163,7 @@ def active_groups(sections, fens):
 
 
 def sample_fens():
-    """Posiciones de partidas reales de Ayano, las mismas que usa la calibracion de escala."""
+    """Positions from real games of Ayano, the same ones the scale calibration uses."""
     path = pathlib.Path(__file__).with_name('calibration.fen')
     return [fen for fen in path.read_text(encoding='utf-8').split('\n') if fen.strip()]
 

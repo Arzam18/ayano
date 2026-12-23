@@ -1,4 +1,4 @@
-// Perft: cuenta los nodos del arbol de jugadas legales hasta una profundidad.
+// Perft: counts the nodes of the tree of legal moves up to a given depth.
 #pragma once
 
 #include <cstdint>
@@ -9,7 +9,7 @@ namespace ayano {
 
 std::uint64_t perft(const Position& pos, int depth);
 
-// Imprime el recuento por cada jugada de la raiz y devuelve el total.
+// Prints the count for each root move and returns the total.
 std::uint64_t perft_divide(const Position& pos, int depth);
 
 }  // namespace ayano

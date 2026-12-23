@@ -1,6 +1,6 @@
 @echo off
-rem Compilacion guiada por perfil: compila, mide con bench y recompila optimizando
-rem los caminos que mas se usan. Resultado: build\pgo\ayano.exe
+rem Profile-guided build: it builds, measures with bench and builds again, optimizing
+rem the paths that are used most. Result: build\pgo\ayano.exe
 setlocal
 set "ROOT=%~dp0.."
 set "BUILD=%ROOT%\build\pgo"

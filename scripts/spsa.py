@@ -1,14 +1,15 @@
-"""Ajusta los parametros de la busqueda con SPSA, jugando a nodos fijos.
+"""Tunes the search parameters with SPSA, playing at fixed nodes.
 
-Uso: python scripts/spsa.py --engine build/tune/ayano.exe --match build/tune/match.exe
-         --iterations 3000 --games 8 --nodes 30000 --workers 3 --state spsa.json
+Usage: python scripts/spsa.py --engine build/tune/ayano.exe --match build/tune/match.exe
+           --iterations 3000 --games 8 --nodes 30000 --workers 3 --state spsa.json
 
-Cada iteracion enfrenta dos copias del motor con los parametros desplazados en sentidos
-opuestos, y mueve los parametros hacia la que gana. Se puede interrumpir: con el mismo --state
-continua donde iba. Al terminar imprime los valores para llevarlos a src/search/params.h.
+Each iteration plays a match between two copies of the engine with the parameters shifted in
+opposite directions, and moves the parameters toward the one that wins. It can be interrupted:
+with the same --state it continues where it was. At the end it prints the values to copy to
+src/search/params.h.
 
-SPSA siempre mueve los parametros, aunque no haya nada que ganar: el resultado solo vale si
-gana despues a los valores originales en un match aparte.
+SPSA always moves the parameters, even if there is nothing to gain: the result is only valid if
+it then beats the original values in a separate match.
 """
 import argparse
 import json
@@ -26,11 +27,11 @@ PARAMS_FILE = pathlib.Path(__file__).resolve().parent.parent / 'src' / 'search' 
 PARAM_LINE = re.compile(r'X\((k\w+), (-?\d+), (-?\d+), (-?\d+)\)')
 RESULT_LINE = re.compile(r'Partidas \d+ \| \+(\d+) =(\d+) -(\d+)')
 
-MIN_RANGE = 20  # con menos rango, un paso no llega a cambiar el entero
-FINAL_STEP_DIVISOR = 20  # el desplazamiento final es esta fraccion del rango
+MIN_RANGE = 20  # with a smaller range, a step does not even change the integer
+FINAL_STEP_DIVISOR = 20  # the final shift is this fraction of the range
 ALPHA = 0.602
 GAMMA = 0.101
-STABILITY = 0.1  # fraccion de las iteraciones que frena los primeros pasos
+STABILITY = 0.1  # fraction of the iterations that slows down the first steps
 FINAL_RATE = 0.004
 HASH_MB = 16
 SAVE_PERIOD = 25
@@ -57,7 +58,7 @@ def load_params() -> list[Param]:
 
 
 def schedule(iteration: int, total: int) -> tuple[float, float]:
-    """Factores del desplazamiento y de la tasa respecto a sus valores finales."""
+    """Factors of the shift and the rate relative to their final values."""
     stability = STABILITY * total
     shift = (total / (iteration + 1)) ** GAMMA
     rate = ((stability + total) / (stability + iteration + 1)) ** ALPHA
@@ -126,7 +127,7 @@ class Tuner:
         shift, rate = schedule(iteration, self.args.iterations)
         with self.lock:
             for param in self.params:
-                # La tasa va en unidades del paso: a / c, con a = FINAL_RATE * c_final^2.
+                # The rate is in units of the step: a / c, with a = FINAL_RATE * c_final^2.
                 step = FINAL_RATE * param.final_step * rate / shift
                 value = self.state['values'][param.name] + step * (wins - losses) * signs[param.name]
                 self.state['values'][param.name] = min(param.high, max(param.low, value))

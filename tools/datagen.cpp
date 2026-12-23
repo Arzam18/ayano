@@ -1,8 +1,8 @@
-// Genera datos de entrenamiento: el motor juega contra si mismo con un limite de
-// nodos, y cada posicion tranquila se guarda con su evaluacion y el resultado final.
+// Generates training data: the engine plays against itself with a node limit, and each quiet
+// position is saved with its evaluation and the final result.
 //
-// Uso: datagen --out data/gen0.bin --threads 10 --nodes 5000 --seed 1
-//              [--games N] [--minutes M] [--net nets/x.nnue]
+// Usage: datagen --out data/gen0.bin --threads 10 --nodes 5000 --seed 1
+//                [--games N] [--minutes M] [--net nets/x.nnue]
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -96,7 +96,7 @@ bool is_threefold(const std::vector<Key>& keys, Key key, int rule50) {
   return false;
 }
 
-// Aperturas aleatorias: dan variedad; las muy desequilibradas se descartan.
+// Random openings: they give variety; the very unbalanced ones are discarded.
 bool play_random_opening(Prng& rng, Engine& engine, Position& pos, std::vector<Key>& keys) {
   pos = Position::startpos();
   keys.clear();
@@ -116,7 +116,7 @@ bool play_random_opening(Prng& rng, Engine& engine, Position& pos, std::vector<K
   return std::abs(check.score) <= kMaxOpeningScore;
 }
 
-// Devuelve el resultado desde el punto de vista de las blancas.
+// Returns the result from White's point of view.
 GameResult play_game(Engine& engine, const Config& config, Position pos, std::vector<Key> keys,
                      std::vector<Sample>& samples) {
   SearchLimits limits;
@@ -152,8 +152,8 @@ GameResult play_game(Engine& engine, const Config& config, Position pos, std::ve
       return GameResult::Draw;
     }
 
-    // Solo interesan posiciones tranquilas: la red no debe aprender a ver tacticas
-    // que la busqueda de quietud resolvera de todos modos.
+    // Only quiet positions are of interest: the network must not learn to see tactics that the
+    // quiescence search will resolve anyway.
     const bool quiet = !pos.in_check() && !pos.is_tactical(result.best);
     if (quiet && std::abs(result.score) < kMaxRecordedScore) {
       samples.push_back({pos, result.score});
@@ -248,7 +248,7 @@ int main(int argc, char** argv) {
   }
 
 #ifdef _WIN32
-  // Prioridad baja: el PC sigue siendo usable mientras se generan datos.
+  // Low priority: the PC remains usable while data is generated.
   SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
 #endif
 

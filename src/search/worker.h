@@ -1,5 +1,5 @@
-// Un Worker es un hilo de busqueda con su propia pila de posiciones e historiales.
-// Todos los hilos comparten solo la tabla de transposicion (Lazy SMP).
+// A Worker is a search thread with its own stack of positions and its own histories. The threads
+// only share the transposition table (Lazy SMP).
 #pragma once
 
 #include <atomic>
@@ -31,7 +31,7 @@ struct RootMove {
   std::vector<Move> pv;
 };
 
-// Datos de una iteracion completada, listos para mostrar.
+// Data of a completed iteration, ready to be shown.
 struct SearchInfo {
   int depth = 0;
   int sel_depth = 0;
@@ -76,14 +76,14 @@ enum class NodeType { NonPv, Pv, Root };
 
 struct StackEntry {
   Position pos;
-  PieceToHistory* cont_hist;  // tabla de continuacion de la jugada en curso
-  Move move;                  // jugada que se esta probando desde este nodo
-  Move excluded;              // jugada excluida en la busqueda de singularidad
+  PieceToHistory* cont_hist;  // continuation table of the current move
+  Move move;                  // move being tried from this node
+  Move excluded;              // move excluded in the singular search
   std::array<Move, 2> killers;
   Value static_eval;
   int cutoff_count;
-  int reduction;  // plies que la busqueda reducida quita al hijo; 0 fuera de ella
-  Bitboard threats;  // casillas que ataca el rival; eligen la subtabla del historial principal
+  int reduction;  // plies that the reduced search takes from the child; 0 outside it
+  Bitboard threats;  // squares attacked by the opponent; they select the main history's subtable
   bool in_check;
   bool tt_pv;
 };
@@ -92,7 +92,7 @@ struct Node;
 struct QNode;
 struct Candidate;
 
-// Recalcula las tablas derivadas de los parametros (solo para ajuste por UCI).
+// Recomputes the tables derived from the parameters (only for tuning through UCI).
 void rebuild_search_tables();
 
 class Worker {
@@ -100,7 +100,7 @@ class Worker {
   Worker(int id, SearchShared& shared);
 
   void new_game();
-  // `game_keys` contiene las claves de las posiciones anteriores a la raiz.
+  // `game_keys` contains the keys of the positions before the root.
   void prepare(const Position& root, std::span<const Key> game_keys);
   void run();
 
@@ -110,7 +110,7 @@ class Worker {
   std::span<const RootMove> root_moves() const { return root_moves_; }
   bool has_root_moves() const { return !root_moves_.empty(); }
 
-  // Evaluacion estatica sin efectos sobre la busqueda (comando `eval`).
+  // Static evaluation without effects on the search (`eval` command).
   Value evaluate_root();
 
  private:
@@ -124,7 +124,7 @@ class Worker {
     nodes_.store(nodes_.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
   }
 
-  // Bucle de profundizacion iterativa (worker.cpp).
+  // Iterative deepening loop (worker.cpp).
   void iterate_depth();
   void aspiration_window();
   void report_pv(int depth);
@@ -132,7 +132,7 @@ class Worker {
   void decide_stop_after_iteration();
   bool root_contains(Move m) const;
 
-  // Busqueda (search.cpp).
+  // Search (search.cpp).
   template <NodeType Type>
   Value search(int ply, Value alpha, Value beta, int depth, bool cut_node);
   template <bool Pv>
@@ -160,7 +160,7 @@ class Worker {
   void update_root_move(Node& n, Move m, Value value);
   Value finish_node(Node& n);
 
-  // Busqueda de quietud (qsearch.cpp).
+  // Quiescence search (qsearch.cpp).
   Value qsearch_enter(QNode& q);
   void qsearch_probe(QNode& q);
   Value qsearch_stand_pat(QNode& q);
@@ -207,7 +207,7 @@ class Worker {
   int calls_until_check_ = kCheckInterval;
   std::atomic<std::uint64_t> nodes_{0};
 
-  // Estado para decidir cuando parar (solo hilo principal).
+  // State to decide when to stop (main thread only).
   Move stable_best_move_ = Move::none();
   int best_move_stability_ = 0;
   Value previous_iteration_score_ = VALUE_NONE;

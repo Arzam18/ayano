@@ -1,5 +1,4 @@
-// Formato de los datos de entrenamiento: 32 bytes por posicion, compartido por el
-// generador de partidas y el entrenador.
+// Format of the training data: 32 bytes per position, shared by the game generator and the trainer.
 #pragma once
 
 #include <array>
@@ -14,9 +13,9 @@ enum class GameResult : std::uint8_t { Loss = 0, Draw = 1, Win = 2 };
 
 struct PackedPosition {
   std::uint64_t occupancy;
-  std::array<std::uint8_t, 16> pieces;  // una pieza por nibble, en orden de casilla
-  std::int16_t score;                   // desde el punto de vista del bando con turno
-  std::uint8_t result;                  // GameResult, tambien relativo al bando con turno
+  std::array<std::uint8_t, 16> pieces;  // one piece per nibble, in square order
+  std::int16_t score;                   // from the point of view of the side to move
+  std::uint8_t result;                  // GameResult, also relative to the side to move
   std::uint8_t side_to_move;
   std::array<std::uint8_t, 4> reserved;
 };
@@ -24,7 +23,7 @@ static_assert(sizeof(PackedPosition) == 32);
 
 PackedPosition pack_position(const Position& pos, Value score, GameResult result);
 
-// Una posicion desempaquetada, lista para calcular las entradas de la red.
+// An unpacked position, ready to compute the inputs of the network.
 struct UnpackedPosition {
   std::array<Piece, 32> pieces;
   std::array<Square, 32> squares;
@@ -35,10 +34,10 @@ struct UnpackedPosition {
 
 UnpackedPosition unpack_position(const PackedPosition& packed);
 
-// FEN del registro, sin enroques ni captura al paso, que el formato no guarda.
+// FEN of the record, without castling rights or en passant, which the format does not store.
 std::string to_fen(const PackedPosition& packed);
 
-// Comprueba un registro leido de un archivo antes de usarlo para indexar la red.
+// Checks a record read from a file before using it to index the network.
 bool is_valid(const PackedPosition& packed);
 
 }  // namespace ayano::nnue

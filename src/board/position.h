@@ -1,7 +1,6 @@
-// Posicion de ajedrez inmutable: una jugada produce una posicion nueva
-// ("copy-make") y la original no cambia. Asi la busqueda no necesita deshacer
-// jugadas, cada hilo trabaja con su propia pila y se evita toda una clase de
-// errores de estado. La copia cuesta unos 200 bytes por nodo.
+// Immutable chess position: a move produces a new position ("copy-make") and the original does not
+// change. That way the search does not need to undo moves, each thread works with its own stack and
+// a whole class of state errors is avoided. The copy costs about 200 bytes per node.
 #pragma once
 
 #include <array>
@@ -15,7 +14,7 @@
 
 namespace ayano {
 
-// Valores para el intercambio estatico (SEE), en centipeones.
+// Values for the static exchange evaluation (SEE), in centipawns.
 constexpr Value see_value(PieceType pt) {
   constexpr std::array<Value, 7> values = {100, 320, 330, 520, 980, 0, 0};
   return values[pt];
@@ -54,10 +53,10 @@ class Position {
 
   Bitboard checkers() const { return checkers_; }
   bool in_check() const { return checkers_ != 0; }
-  // Piezas (de ambos colores) que son lo unico entre una pieza deslizante
-  // rival y el rey del color indicado.
+  // Pieces (of both colors) that are the only thing between an enemy sliding piece and the king of
+  // the given color.
   Bitboard blockers(Color king_color) const { return blockers_[king_color]; }
-  // Pieza capturada por la jugada que llevo a esta posicion.
+  // Piece captured by the move that led to this position.
   Piece captured_piece() const { return captured_; }
 
   Piece moved_piece(Move m) const { return board_[m.from()]; }
@@ -65,34 +64,34 @@ class Position {
     return m.kind() == MoveKind::EnPassant ||
            (m.kind() != MoveKind::Castling && board_[m.to()] != NO_PIECE);
   }
-  // Tipo de la pieza capturada; NO_PIECE_TYPE si la jugada no captura.
+  // Type of the captured piece; NO_PIECE_TYPE if the move does not capture.
   PieceType captured_type(Move m) const {
     return m.kind() == MoveKind::EnPassant ? PAWN : type_of(board_[m.to()]);
   }
-  // Las capturas y la promocion a dama se tratan como jugadas tacticas.
+  // Captures and queen promotions are treated as tactical moves.
   bool is_tactical(Move m) const {
     return is_capture(m) || (m.kind() == MoveKind::Promotion && m.promotion_type() == QUEEN);
   }
 
-  // Comprueba una jugada de origen desconocido (tabla hash, killers) sin
-  // verificar si deja al rey en jaque; para eso esta is_legal.
+  // Checks a move of unknown origin (hash table, killers) without verifying whether it leaves the
+  // king in check; is_legal is there for that.
   bool is_pseudo_legal(Move m) const;
-  bool is_legal(Move m) const;  // requiere que la jugada sea pseudo-legal
+  bool is_legal(Move m) const;  // requires the move to be pseudo-legal
   bool gives_check(Move m) const;
-  // True si el intercambio iniciado por `m` gana al menos `threshold`.
+  // True if the exchange started by `m` wins at least `threshold`.
   bool see_ge(Move m, Value threshold) const;
 
   Bitboard attackers_to(Square s, Bitboard occupied) const;
   Bitboard attackers_to(Square s) const { return attackers_to(s, pieces()); }
-  // Todas las casillas que ataca el color indicado.
+  // All the squares attacked by the given color.
   Bitboard attacks_by(Color c) const;
   bool has_non_pawn_material(Color c) const {
     return (pieces(c) ^ pieces(c, PAWN, KING)) != 0;
   }
   bool is_insufficient_material() const;
 
-  // `out` debe ser un objeto distinto de *this. Es la variante que usa la
-  // busqueda para escribir directamente en su pila de posiciones.
+  // `out` must be an object other than *this. This is the variant the search uses to write directly
+  // into its stack of positions.
   void apply_to(Move m, Position& out) const;
   void apply_null_to(Position& out) const;
 

@@ -1,8 +1,8 @@
-// Mide cuantas posiciones de una suite EPD resuelve el motor en un tiempo fijo.
+// Measures how many positions of an EPD suite the engine solves in a fixed time.
 //
-// Uso: solve --epd tests/data/bratko-kopec.epd --ms 5000 --threads 4 [--net red]
-//            [--classical]
-// Formato de cada linea: <FEN de 4 campos> bm <jugadas UCI>; id "nombre";
+// Usage: solve --epd tests/data/bratko-kopec.epd --ms 5000 --threads 4 [--net network]
+//              [--classical]
+// Format of each line: <FEN with 4 fields> bm <UCI moves>; id "name";
 #include <cstdint>
 #include <fstream>
 #include <iostream>

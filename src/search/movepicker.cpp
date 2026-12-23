@@ -4,14 +4,13 @@ namespace ayano {
 
 namespace {
 
-// Una captura durante una evasion se prueba antes que cualquier jugada tranquila,
-// cuyo valor de historial queda muy por debajo.
+// During an evasion, a capture is tried before any quiet move, whose history value is far below.
 constexpr int kEvasionCaptureBase = 1 << 24;
 constexpr int kCaptureVictimFactor = 7;
 constexpr int kGoodCaptureDivisor = 18;
 constexpr int kThreatEscapeBonus = 8000;
 
-// Casillas atacadas por piezas rivales de menor valor que la pieza indicada.
+// Squares attacked by enemy pieces of lower value than the given piece.
 struct Threats {
   Bitboard by_pawn;
   Bitboard by_minor;
@@ -77,7 +76,7 @@ MovePicker::MovePicker(const Position& pos, Move tt_move, const Histories& histo
       threshold_(0),
       threats_(threats) {
   const bool in_check = pos.in_check();
-  // Sin jaque solo se admiten jugadas tacticas: la quietud debe terminar.
+  // When not in check only tactical moves are allowed: the quiescence search must end.
   const bool usable = tt_move != Move::none() && pos.is_pseudo_legal(tt_move) &&
                       (in_check || pos.is_tactical(tt_move));
   if (usable) tt_move_ = tt_move;
@@ -174,12 +173,12 @@ Move MovePicker::next_good_capture() {
   while (cur_ < end_) {
     const ExtMove pick = pop_best();
     if (pick.move == tt_move_) continue;
-    // SEE no sabe valorar una promocion: en esta etapa solo llegan las de dama.
+    // SEE cannot value a promotion: only queen promotions reach this stage.
     if (pick.move.kind() == MoveKind::Promotion ||
         pos_.see_ge(pick.move, -pick.value / kGoodCaptureDivisor)) {
       return pick.move;
     }
-    *end_bad_++ = pick;  // cabe: end_bad_ nunca adelanta a cur_
+    *end_bad_++ = pick;  // it fits: end_bad_ never gets ahead of cur_
   }
   return Move::none();
 }

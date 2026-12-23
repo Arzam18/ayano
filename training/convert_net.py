@@ -1,10 +1,10 @@
-"""Convierte la salida de bullet al formato de Ayano y comprueba que ambos evaluan igual.
+"""Converts bullet's output to Ayano's format and checks that both evaluate the same.
 
-La comprobacion usa las reglas del entrenador (tablero relativo al bando con turno), escritas
-aparte del motor, y sus posiciones pasan por todas las cubetas de rey y por los dos flancos.
+The check uses the trainer's rules (board relative to the side to move), written separately from
+the engine, and its positions go through every king bucket and both flanks.
 
-Uso: convert_net.py checkpoints/b1-320/quantised.bin salida.nnue [escala] [motor]
-Necesita numpy y python-chess.
+Usage: convert_net.py checkpoints/b1-320/quantised.bin output.nnue [scale] [engine]
+It needs numpy and python-chess.
 """
 import struct
 import subprocess
@@ -18,7 +18,7 @@ INPUTS = 768 * BUCKETS
 QA, QB = 255, 64
 LAYOUT = [0, 1, 2, 3, 4, 4, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6] + [7] * 16
 MAGIC = b'ENQ2'
-# Con el contador de 50 jugadas a cero, para que el motor no atenue la evaluacion.
+# With the 50-move counter at zero, so that the engine does not scale the evaluation down.
 TEST_FENS = [
     'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
     'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
@@ -54,13 +54,13 @@ def read_sections(path: str) -> list[np.ndarray]:
 
 
 def bucket_of(square: int) -> int:
-    """Casilla relativa al bando dueno del rey, como `ChessBucketsMirrored`."""
+    """Square relative to the side that owns the king, like `ChessBucketsMirrored`."""
     file = square % 8
     return LAYOUT[(square // 8) * 4 + (file if file < 4 else 7 - file)]
 
 
 def perspective_features(board: chess.Board, stm_view: bool) -> list[int]:
-    """Entradas de una perspectiva, siguiendo el formato relativo al bando con turno."""
+    """Inputs of one perspective, following the format relative to the side to move."""
     turn = board.turn
     rel = (lambda s: s) if turn == chess.WHITE else (lambda s: s ^ 56)
     ours = rel(board.king(turn))
@@ -91,7 +91,7 @@ def screlu_sum(weights: np.ndarray, bias: np.ndarray, features: list[int],
 
 
 def truncated_division(value: int, divisor: int) -> int:
-    """Division entera hacia cero, como en C++."""
+    """Integer division toward zero, as in C++."""
     quotient = abs(value) // divisor
     return quotient if value >= 0 else -quotient
 

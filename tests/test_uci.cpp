@@ -19,12 +19,12 @@ using namespace ayano;
 
 namespace {
 
-// Ejecuta comandos UCI y captura lo que el motor escribe en la salida estandar.
+// Runs UCI commands and captures what the engine writes to the standard output.
 class UciSession {
  public:
   UciSession() : saved_(std::cout.rdbuf(buffer_.rdbuf())) {}
   ~UciSession() {
-    // Con la busqueda parada ya nadie escribe en el buffer que se retira.
+    // With the search stopped, nobody writes anymore to the buffer that is being removed.
     uci_.execute("stop");
     uci_.execute("wait");
     std::cout.rdbuf(saved_);
@@ -38,24 +38,24 @@ class UciSession {
     return buffer_.str();
   }
 
-  // Envia un comando sin tocar el buffer: vale con una busqueda en marcha.
+  // Sends a command without touching the buffer: it can be used with a search in progress.
   void send(const std::string& line) { uci_.execute(line); }
 
-  // Lanza una busqueda sin leer la salida: su hilo ya escribe en el buffer.
+  // Starts a search without reading the output: its thread is already writing to the buffer.
   void start(const std::string& go_line) {
     buffer_.str("");
     uci_.execute(go_line);
   }
 
-  // Envia `line` a la busqueda en curso y espera a que termine. El buffer solo se toca
-  // cuando el hilo ha acabado: vaciarlo antes podria borrar el `bestmove`.
+  // Sends `line` to the search in progress and waits for it to finish. The buffer is only touched
+  // once the thread has finished: emptying it earlier could erase the `bestmove`.
   std::string finish(const std::string& line) {
     uci_.execute(line);
     uci_.execute("wait");
     return buffer_.str();
   }
 
-  // Lanza `go` y espera a que termine la busqueda.
+  // Sends `go` and waits for the search to finish.
   std::string search(const std::string& go_line) {
     start(go_line);
     return finish("wait");
@@ -80,14 +80,14 @@ int count_lines(const std::string& text, const std::string& start) {
 
 constexpr const char* kStartFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-// Una interfaz convierte cada PV a notacion algebraica y se queja de la primera jugada ilegal.
+// A GUI converts each PV to algebraic notation and complains about the first illegal move.
 void expect_legal_pvs(const std::string& fen, int depth) {
   const auto root = Position::from_fen(fen);
   CHECK(root.has_value());
   if (!root) return;
 
   UciSession session;
-  session.run("setoption name Use NNUE value false");  // el arbol no depende de la red activa
+  session.run("setoption name Use NNUE value false");  // the tree does not depend on the network
   session.run("position fen " + fen);
   std::istringstream reply(session.search("go depth " + std::to_string(depth)));
   int lines = 0;
@@ -107,8 +107,8 @@ void expect_legal_pvs(const std::string& fen, int depth) {
   CHECK(lines > 0);
 }
 
-// Cuanto reloj queda tras `moves` jugadas sin incremento. La busqueda suele pasarse del
-// objetivo, asi que se cuenta el doble, sin superar el maximo.
+// How much clock is left after `moves` moves without increment. The search usually goes over the
+// target, so twice the target is counted, without exceeding the maximum.
 std::int64_t clock_after_game(std::int64_t start, int moves, std::int64_t latency_ms) {
   constexpr int kOverhead = 10;
   std::int64_t clock = start;
@@ -184,7 +184,7 @@ TEST(uci_go_con_reloj_responde_rapido) {
   CHECK(contains(reply, "bestmove"));
 }
 
-// Una interfaz que espera `bestmove` perderia por tiempo: siempre debe haber respuesta.
+// If the GUI waits in vain for `bestmove`, the engine loses on time, so it must always answer.
 TEST(uci_go_con_valores_invalidos_avisa_y_responde_igualmente) {
   UciSession session;
   session.run("position startpos");
@@ -224,7 +224,7 @@ TEST(uci_stop_termina_una_busqueda_infinita) {
   CHECK(contains(session.finish("stop"), "bestmove"));
 }
 
-// Una interfaz puede cancelar justo despues de `go`: tambien merece una jugada valida.
+// A GUI may cancel right after `go`: it deserves a valid move too.
 TEST(uci_stop_inmediato_tambien_responde) {
   UciSession session;
   session.run("position startpos");
@@ -236,7 +236,7 @@ TEST(uci_stop_inmediato_tambien_responde) {
   }
 }
 
-// UCI prohibe responder mientras se medita: `readyok` debe llegar antes que `bestmove`.
+// UCI forbids answering while pondering: `readyok` must arrive before `bestmove`.
 TEST(uci_ponderhit_libera_la_respuesta) {
   UciSession session;
   session.run("position startpos");
@@ -270,8 +270,8 @@ TEST(uci_hash_pequeno_permite_buscar) {
   CHECK(contains(session.search("go depth 3"), "bestmove"));
 }
 
-// Lo aprendido con una red no vale para otra: si esta evalua todo a 0, cualquier otro valor
-// vendria de la tabla hash o de las correcciones de la anterior.
+// What was learned with one network is not valid for another: if the new one evaluates everything
+// as 0, any other value would come from the hash table or the corrections of the previous one.
 TEST(uci_cargar_una_red_olvida_lo_aprendido) {
   const std::string path = "test_red_uci.nnue";
   const auto blank = std::make_unique<nnue::Network>();
@@ -286,7 +286,7 @@ TEST(uci_cargar_una_red_olvida_lo_aprendido) {
   CHECK(contains(session.search("go depth 1"), "score cp 0 "));
 
   std::remove(path.c_str());
-  CHECK(nnue::init(&error));  // los tests siguientes no deben quedarse con esta red
+  CHECK(nnue::init(&error));  // the following tests must not keep this network
 }
 
 TEST(uci_comando_desconocido_no_rompe_nada) {
@@ -304,14 +304,14 @@ TEST(uci_acepta_debug_y_register_sin_quejarse) {
   CHECK(contains(session.run("isready"), "readyok"));
 }
 
-// Si la ventana nula corta en un nodo PV no se repite la busqueda: pasa sobre todo tras un mate,
-// porque la poda por distancia al mate baja beta. La linea no debe heredar restos de otra.
+// If the null window cuts off in a PV node, the search is not repeated: it happens above all after
+// a mate, because mate distance pruning lowers beta. The line must not inherit another's leftovers.
 TEST(uci_las_pv_son_legales) {
   expect_legal_pvs("4R3/1k6/4P3/8/1pbP4/2n3P1/1KP4P/5r2 w - - 3 43", 14);
 }
 
-// Con muy poco reloj la interfaz tarda mas en leer las lineas que el motor en escribirlas, y
-// ese retraso se descuenta del reloj: solo se informa del resultado final.
+// With a very low clock the GUI takes longer to read the lines than the engine takes to write them,
+// and that delay is deducted from the clock: only the final result is reported.
 TEST(uci_con_poco_tiempo_solo_informa_al_final) {
   UciSession session;
   session.run("position startpos");
@@ -320,8 +320,8 @@ TEST(uci_con_poco_tiempo_solo_informa_al_final) {
   CHECK_EQ(count_lines(reply, "bestmove"), 1);
 }
 
-// Mientras medita el reloj del motor no corre: la interfaz puede leer sin prisa. La espera es
-// holgada porque con el equipo cargado 30 ms no siempre bastaban para dos iteraciones.
+// While pondering, the engine's clock does not run: the GUI can read without hurry. The wait is
+// generous because on a busy machine 30 ms were not always enough for two iterations.
 TEST(uci_mientras_medita_informa_aunque_quede_poco_reloj) {
   UciSession session;
   session.run("position startpos");
@@ -369,8 +369,8 @@ TEST(tiempo_el_maximo_nunca_supera_el_reloj) {
   }
 }
 
-// Windows puede retrasar un hilo un tic de 15,6 ms o mas: se midio un exceso de 16 ms sobre
-// el limite con 86 ms en el reloj. Con el reloj bajo, esa parada no debe costar la partida.
+// Windows can delay a thread by a 15.6 ms tick or more: an excess of 16 ms over the limit was
+// measured with 86 ms on the clock. With a low clock, that pause must not cost the game.
 TEST(tiempo_deja_colchon_con_el_reloj_bajo) {
   constexpr int kOverhead = 10;
   for (const std::int64_t remaining : {24LL, 50LL, 86LL, 120LL, 200LL, 500LL}) {
@@ -386,8 +386,8 @@ TEST(tiempo_deja_colchon_con_el_reloj_bajo) {
   }
 }
 
-// Cada jugada cuesta reloj aunque no se piense: con Cute Chess se midieron de 3 a 6 ms entre
-// `go` y `bestmove`. Sin incremento, el reloj debe aguantar una partida larga.
+// Every move costs clock time even without thinking: with Cute Chess, 3 to 6 ms were measured
+// between `go` and `bestmove`. Without increment, the clock must last a long game.
 TEST(tiempo_sin_incremento_aguanta_una_partida_larga) {
   constexpr int kMoves = 120;
   constexpr std::int64_t kLatencyMs = 4;
@@ -405,7 +405,7 @@ TEST(tiempo_sin_incremento_juega_al_momento_con_poco_reloj) {
   CHECK_EQ(time.maximum_ms(), std::int64_t(1));
 }
 
-// Un margen grande suele ser una precaucion: la reserva no debe dejar la partida sin pensar.
+// A large overhead is usually a precaution: the reserve must still leave the engine time to think.
 TEST(tiempo_un_margen_grande_no_se_lleva_todo_el_reloj) {
   SearchLimits limits;
   limits.time_ms[WHITE] = 5000;
@@ -414,7 +414,7 @@ TEST(tiempo_un_margen_grande_no_se_lleva_todo_el_reloj) {
   CHECK(time.optimum_ms() > 50);
 }
 
-// Con incremento o con control de jugadas, el reparto debe seguir siendo el que se midio.
+// With an increment or a moves-to-go control, the allocation must still be the measured one.
 TEST(tiempo_la_reserva_no_toca_el_reparto_medido) {
   SearchLimits long_game;
   long_game.time_ms[WHITE] = 60000;

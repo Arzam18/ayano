@@ -1,13 +1,13 @@
 /*
-Red de Ayano con cabeza profunda: (768x8hm -> HIDDEN)x2, producto por parejas y, por cubeta de
-salida, capas de 16, 32 y 1 neuronas. Es el formato ENQ3 del motor (src/nnue/network.h).
+Ayano's network with a deep head: (768x8hm -> HIDDEN)x2, pairwise product and, for each output
+bucket, layers of 16, 32 and 1 neurons. It is the engine's ENQ3 format (src/nnue/network.h).
 
-La capa de entrada y sus cubetas son las de ayano.rs.
+The input layer and its buckets are those of ayano.rs.
 
-Variables de entorno: AYANO_NET, AYANO_SB, AYANO_WDL_START, AYANO_WDL_END, AYANO_LR, AYANO_DATA.
+Environment variables: AYANO_NET, AYANO_SB, AYANO_WDL_START, AYANO_WDL_END, AYANO_LR, AYANO_DATA.
 
-Parte del ejemplo examples/progression/4_multi_layer.rs de bullet, de Jamie Whiting, con
-licencia MIT: el texto esta en LICENSE.bullet. Como usarlo: README.md de esta carpeta.
+Based on the example examples/progression/4_multi_layer.rs from bullet, by Jamie Whiting, under
+the MIT license: its text is in LICENSE.bullet. How to use it: README.md in this folder.
 */
 use bullet_lib::{
     game::{
@@ -87,7 +87,7 @@ fn main() {
                 .round()
                 .quantise::<i16>(QA),
             SavedFormat::id("l0b").round().quantise::<i16>(QA),
-            // [cubeta * L1 + neurona][entrada], como espera el motor.
+            // [bucket * L1 + neuron][input], as the engine expects.
             SavedFormat::id("l1w").transpose().round().quantise::<i8>(Q1),
             SavedFormat::id("l1b"),
             SavedFormat::id("l2w").transpose(),
@@ -106,7 +106,7 @@ fn main() {
             let l2 = builder.new_affine("l2", L1, OUTPUT_BUCKETS * L2);
             let l3 = builder.new_affine("l3", L2, OUTPUT_BUCKETS);
 
-            // Neurona i por neurona i + HIDDEN / 2, ambas recortadas a [0, 1].
+            // Neuron i times neuron i + HIDDEN / 2, both clipped to [0, 1].
             let ft = |input, start, end| l0.slice(start, end).forward(input).crelu();
             let stm_hidden = ft(stm_inputs, 0, HIDDEN / 2) * ft(stm_inputs, HIDDEN / 2, HIDDEN);
             let ntm_hidden = ft(ntm_inputs, 0, HIDDEN / 2) * ft(ntm_inputs, HIDDEN / 2, HIDDEN);
@@ -117,7 +117,8 @@ fn main() {
             l3.forward(hl3).select(output_buckets)
         });
 
-    // Con el factorizador cada peso final suma dos: asi la suma no se sale de lo cuantizable.
+    // With the factorizer, each final weight is the sum of two: with this clipping, the sum stays
+    // within the range that can be quantized.
     let stricter_clipping = AdamWParams { max_weight: 0.99, min_weight: -0.99, ..Default::default() };
     trainer.optimiser.set_params_for_weight("l0w", stricter_clipping);
     trainer.optimiser.set_params_for_weight("l0f", stricter_clipping);

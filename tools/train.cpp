@@ -1,8 +1,8 @@
-// Entrena una red a partir de archivos de datagen.
+// Trains a network from datagen files.
 //
-// Uso: train --data data/gen0.bin [--data otro.bin] --out nets/gen1 --epochs 15
-//            --threads 10 [--lr 0.001] [--final-lr 0.00002] [--wdl 0] [--scale 200]
-//            [--batch 4096] [--seed 1] [--max-positions N]
+// Usage: train --data data/gen0.bin [--data other.bin] --out nets/gen1 --epochs 15
+//              --threads 10 [--lr 0.001] [--final-lr 0.00002] [--wdl 0] [--scale 200]
+//              [--batch 4096] [--seed 1] [--max-positions N]
 #include <charconv>
 #include <cstdint>
 #include <filesystem>
@@ -28,7 +28,7 @@ struct Options {
   std::uint64_t max_positions = 0;
 };
 
-// Exige leer todo el texto: `stoi` convertiria "0.5" en 0 sin avisar.
+// Requires reading the whole text: `stoi` would turn "0.5" into 0 without warning.
 template <typename Number>
 Number parse_number(const std::string& text) {
   Number value{};
@@ -75,7 +75,7 @@ bool parse_args(int argc, char** argv, Options& options) {
   return true;
 }
 
-// Falla ahora y no tras la primera epoca, que puede tardar mucho.
+// Fails now and not after the first epoch, which can take a long time.
 bool prepare_output_folder(const std::string& prefix) {
   const std::filesystem::path folder = std::filesystem::path(prefix).parent_path();
   if (folder.empty()) return true;

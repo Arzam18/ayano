@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# El runtime de C++ va dentro del ejecutable: arranca en equipos sin Visual C++ instalado.
+# The C++ runtime goes inside the executable: it starts on PCs without Visual C++ installed.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 option(AYANO_NATIVE "Usar AVX2 + BMI2/PEXT (CPUs modernas)" ON)
@@ -30,7 +30,7 @@ if(MSVC)
     target_compile_options(ayano_flags INTERFACE /arch:AVX2)
   endif()
 else()
-  # Sin FMA implicita: la cabeza profunda de la red da asi el mismo numero en todas las CPU.
+  # No implicit FMA: that way the network's deep head gives the same number on every CPU.
   target_compile_options(ayano_flags INTERFACE -Wall -Wextra -Wpedantic -ffp-contract=off
     $<$<CONFIG:Release>:-O3 -DNDEBUG>)
   if(AYANO_NATIVE)
@@ -48,22 +48,22 @@ endif()
 
 target_compile_definitions(ayano_flags INTERFACE AYANO_HIDDEN=${AYANO_HIDDEN})
 
-# La busqueda recursiva guarda una lista de jugadas por nodo: con MAX_PLY niveles
-# supera la pila de 1 MB que Windows da por defecto a cada hilo.
+# The recursive search keeps a move list per node: with MAX_PLY levels it exceeds the 1 MB stack
+# that Windows gives each thread by default.
 if(MSVC)
   target_link_options(ayano_flags INTERFACE /STACK:16777216)
 endif()
 
 find_package(Threads REQUIRED)
 
-# --- Biblioteca del motor (compartida por el ejecutable, los tests y las herramientas)
+# --- Engine library (shared by the executable, the tests and the tools)
 file(GLOB_RECURSE AYANO_SOURCES CONFIGURE_DEPENDS src/*.cpp)
 list(REMOVE_ITEM AYANO_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
 add_library(ayano_lib STATIC ${AYANO_SOURCES})
 target_link_libraries(ayano_lib PUBLIC ayano_flags Threads::Threads)
 
-# --- Red NNUE integrada en el ejecutable. Con otro tamano de capa no encajaria, asi que
-# esa compilacion no integra ninguna y la red se carga con EvalFile.
+# --- NNUE network embedded in the executable. It would not fit another layer size, so that build
+# embeds none and the network is loaded with EvalFile.
 set(AYANO_NET ${CMAKE_CURRENT_SOURCE_DIR}/nets/default.nnue)
 if(EXISTS ${AYANO_NET} AND AYANO_HIDDEN EQUAL 1024)
   add_executable(embed_net tools/embed_net.cpp)
@@ -80,7 +80,7 @@ else()
                   "cargue una con EvalFile (AYANO_HIDDEN=${AYANO_HIDDEN}).")
 endif()
 
-# --- Motor UCI
+# --- UCI engine
 add_executable(ayano src/main.cpp)
 target_link_libraries(ayano PRIVATE ayano_lib)
 if(MSVC AND AYANO_PGO STREQUAL "GENERATE")
@@ -97,7 +97,7 @@ target_include_directories(ayano_tests PRIVATE tests)
 target_link_libraries(ayano_tests PRIVATE ayano_lib)
 add_test(NAME unit COMMAND ayano_tests)
 
-# --- Herramientas (partidas, generacion de datos, entrenamiento)
+# --- Tools (matches, data generation, training)
 file(GLOB AYANO_TOOLS CONFIGURE_DEPENDS tools/*.cpp)
 list(REMOVE_ITEM AYANO_TOOLS ${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_net.cpp)
 foreach(tool_src ${AYANO_TOOLS})

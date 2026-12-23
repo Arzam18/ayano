@@ -1,5 +1,5 @@
-// Entrega las jugadas de una posicion por etapas, de la mas prometedora a la
-// menos. Si la primera provoca un corte, las demas ni siquiera se generan.
+// Hands out the moves of a position in stages, from the most promising to the least. If the first
+// one causes a cutoff, the rest are not even generated.
 #pragma once
 
 #include <array>
@@ -9,7 +9,7 @@
 
 namespace ayano {
 
-// Referencias de continuacion: 1, 2, 4 y 6 medias jugadas atras.
+// Continuation references: 1, 2, 4 and 6 plies back.
 using ContinuationRefs = std::array<const PieceToHistory*, 4>;
 
 struct Refutations {
@@ -20,18 +20,18 @@ struct Refutations {
 
 class MovePicker {
  public:
-  // Busqueda principal.
-  // `threats` son las casillas que ataca el rival (ver main_entry).
+  // Main search.
+  // `threats` are the squares attacked by the opponent (see main_entry).
   MovePicker(const Position& pos, Move tt_move, const Histories& histories,
              const ContinuationRefs& continuation, const Refutations& refutations,
              Bitboard threats = 0);
-  // Busqueda de quietud: solo capturas (o evasiones si hay jaque).
+  // Quiescence search: only captures (or evasions when in check).
   MovePicker(const Position& pos, Move tt_move, const Histories& histories,
              const ContinuationRefs& continuation, Bitboard threats = 0);
-  // ProbCut: capturas que superen `threshold` segun SEE.
+  // ProbCut: captures that exceed `threshold` according to SEE.
   MovePicker(const Position& pos, Move tt_move, Value threshold, const Histories& histories);
 
-  // Devuelve Move::none() cuando no quedan jugadas.
+  // Returns Move::none() when there are no moves left.
   Move next(bool skip_quiets = false);
 
  private:

@@ -1,11 +1,11 @@
-// Red NNUE: 768 entradas por perspectiva (pieza x casilla) para cada cubeta del rey propio,
-// una capa oculta y una cabeza elegida segun las piezas que quedan. El tablero se refleja
-// para que el rey propio este siempre en el flanco de dama.
+// NNUE network: 768 inputs per perspective (piece x square) for each bucket of its own king, a
+// hidden layer and a head chosen by the pieces left. The board is mirrored so that the
+// perspective's own king is always on the queenside.
 //
-// Hay dos cabezas, y cada archivo de red dice cual usa:
-// - lineal: SCReLU de la capa oculta y una salida por cubeta (formato ENQ2);
-// - profunda: producto por parejas de la capa oculta y tres capas por cubeta, de 16, 32 y 1
-//   neuronas (formato ENQ3). Sigue la idea del ejemplo 4_multi_layer de bullet (MIT).
+// There are two heads, and each network file says which one it uses:
+// - linear: SCReLU of the hidden layer and one output per bucket (ENQ2 format);
+// - deep: pairwise product of the hidden layer and three layers per bucket, of 16, 32 and 1
+//   neurons (ENQ3 format). It follows the idea of bullet's 4_multi_layer example (MIT).
 #pragma once
 
 #include <array>
@@ -26,37 +26,37 @@ inline constexpr int kFeatures = kPieceSquareInputs * kKingBuckets;
 inline constexpr int kHidden = AYANO_HIDDEN;
 static_assert(kHidden > 0 && kHidden % 16 == 0, "AVX2 procesa las neuronas de 16 en 16");
 inline constexpr int kOutputBuckets = 8;
-inline constexpr int kQuantActivation = 255;  // escala de la capa de entrada (QA)
-inline constexpr int kQuantWeight = 64;       // escala de la capa de salida (QB)
-// Centipeones por unidad de salida. Cada red guarda el suyo, porque depende de como se
-// entreno: una escala baja concentra la precision en las posiciones igualadas.
+inline constexpr int kQuantActivation = 255;  // scale of the input layer (QA)
+inline constexpr int kQuantWeight = 64;       // scale of the output layer (QB)
+// Centipawns per output unit. Each network stores its own, because it depends on how it was
+// trained: a low scale concentrates the precision on balanced positions.
 inline constexpr int kDefaultEvalScale = 200;
 inline constexpr int kMaxEvalScale = 2000;
 
-// Cabeza profunda. La neurona i se multiplica por la i + kPairs, ambas recortadas a [0, QA],
-// y el producto se lleva a [0, 127] para que maddubs sume dos productos u8 x i8 sin saturar.
+// Deep head. Neuron i is multiplied by neuron i + kPairs, both clipped to [0, QA], and the product
+// is taken to [0, 127] so that maddubs adds two u8 x i8 products without saturating.
 inline constexpr int kPairs = kHidden / 2;
-inline constexpr int kDeepInputs = 2 * kPairs;  // las parejas de las dos perspectivas
+inline constexpr int kDeepInputs = 2 * kPairs;  // the pairs of both perspectives
 inline constexpr int kDeepL1 = 16;
 inline constexpr int kDeepL2 = 32;
 inline constexpr int kPairShift = 9;
 inline constexpr int kPairMax = (kQuantActivation * kQuantActivation) >> kPairShift;
-inline constexpr int kDeepWeightScale = 64;  // escala de los pesos int8 de la primera capa
+inline constexpr int kDeepWeightScale = 64;  // scale of the int8 weights of the first layer
 static_assert(kPairMax <= 127, "maddubs suma dos productos u8 x i8 en 16 bits con signo");
 static_assert(kPairs % 32 == 0, "AVX2 procesa las parejas de 32 en 32");
 
 enum class Head : std::uint8_t { Linear, Deep };
 
 struct alignas(64) Network {
-  std::array<std::int16_t, kFeatures * kHidden> feature_weights;  // [entrada][neurona]
+  std::array<std::int16_t, kFeatures * kHidden> feature_weights;  // [input][neuron]
   std::array<std::int16_t, kHidden> feature_bias;
-  // Cabeza lineal: [cubeta][bando con turno, bando sin turno][neurona]
+  // Linear head: [bucket][side to move, side not to move][neuron]
   std::array<std::int16_t, kOutputBuckets * 2 * kHidden> output_weights;
   std::array<std::int16_t, kOutputBuckets> output_bias;
-  // Cabeza profunda. Primera capa: [cubeta][grupo de 4 entradas][neurona][entrada del grupo],
-  // con las entradas del bando con turno primero: asi cada grupo no nulo suma sus 4 entradas a
-  // las 16 neuronas de una vez. Segunda: [cubeta][entrada][neurona], para sumar varias neuronas
-  // a la vez sin cambiar el orden de las sumas de cada una.
+  // Deep head. First layer: [bucket][group of 4 inputs][neuron][input within the group], with the
+  // inputs of the side to move first: that way each nonzero group adds its 4 inputs to the 16
+  // neurons at once. Second: [bucket][input][neuron], to add several neurons at a time without
+  // changing the order of the additions of each one.
   alignas(64) std::array<std::int8_t, kOutputBuckets * kDeepL1 * kDeepInputs> l1_weights;
   std::array<float, kOutputBuckets * kDeepL1> l1_bias;
   std::array<float, kOutputBuckets * kDeepL1 * kDeepL2> l2_weights;
@@ -67,14 +67,14 @@ struct alignas(64) Network {
   Head head = Head::Linear;
 };
 
-// Refleja la casilla si el rey de esa perspectiva esta en las columnas e-h.
+// Mirrors the square if the king of that perspective is on files e-h.
 constexpr bool is_mirrored(Square king) { return file_of(king) >= 4; }
 
-// Cubeta segun la casilla del rey, vista desde su bando y reflejada al flanco de dama: una
-// fila por rango y cuatro columnas. Distingue mas donde el rey pasa la mayor parte de la
-// partida. Debe coincidir con la del entrenador. El archivo de red no la describe: si cambia
-// con el mismo numero de cubetas, cambia tambien `kMagic` para rechazar las redes anteriores.
-// Reduce a 8 cubetas la del ejemplo de bullet, y coincide con la de Halogen.
+// Bucket for the king's square, seen from its side and mirrored to the queenside: one row per rank
+// and four columns. It is finer where the king spends most of the game. It must match the
+// trainer's. The network file does not describe it: if it changes with the same number of buckets,
+// change the `kMagic` constants too, so that the previous networks are rejected. It reduces the
+// layout of bullet's example to 8 buckets, and matches Halogen's.
 inline constexpr std::array<std::uint8_t, 32> kKingBucketLayout = {
     0, 1, 2, 3,  //
     4, 4, 5, 5,  //
@@ -99,7 +99,7 @@ constexpr int feature_index(Color perspective, Square king, Piece pc, Square s) 
   return king_bucket(perspective, king) * kPieceSquareInputs + (side + type_of(pc)) * 64 + square;
 }
 
-// Si el rey cambia de flanco o de cubeta, todas las entradas de esa perspectiva cambian.
+// If the king changes flank or bucket, all the inputs of that perspective change.
 constexpr bool needs_refresh(Color perspective, Square before, Square after) {
   return is_mirrored(before) != is_mirrored(after) ||
          king_bucket(perspective, before) != king_bucket(perspective, after);
@@ -107,18 +107,18 @@ constexpr bool needs_refresh(Color perspective, Square before, Square after) {
 
 constexpr int output_bucket(int piece_count) { return (piece_count - 2) / 4; }
 
-// Red en uso, o nullptr si solo hay evaluacion clasica.
+// Network in use, or nullptr if there is only the classical evaluation.
 const Network* active_network();
 
-// Carga la red integrada en el ejecutable, si la hay. Devuelve false si existe pero no
-// es valida: el motor seguiria funcionando, aunque solo con la evaluacion clasica.
+// Loads the network embedded in the executable, if there is one. Returns false if it exists but is
+// not valid: the engine would keep working, although only with the classical evaluation.
 bool init(std::string* error = nullptr);
 
 bool load_network_file(const std::string& path, std::string* error);
 bool save_network_file(const Network& network, const std::string& path, std::string* error);
 bool parse_network(std::span<const std::uint8_t> bytes, Network& network, std::string* error);
 
-// Datos de la red embebida al compilar; vacio si no se integro ninguna.
+// Data of the network embedded at compile time; empty if none was embedded.
 std::span<const std::uint8_t> embedded_network();
 
 }  // namespace ayano::nnue

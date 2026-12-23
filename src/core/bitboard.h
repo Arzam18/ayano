@@ -1,4 +1,4 @@
-// Operaciones sobre bitboards: un entero de 64 bits con un bit por casilla.
+// Operations on bitboards: a 64-bit integer with one bit per square.
 #pragma once
 
 #include <bit>

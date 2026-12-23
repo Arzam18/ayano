@@ -34,7 +34,7 @@ PackedPosition sample_position(const char* fen, Value score, GameResult result) 
 constexpr const char* kKiwipete =
     "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
 
-// Posiciones tras seis jugadas al azar, con una evaluacion que depende del turno.
+// Positions after six random plies, with an evaluation that depends on the side to move.
 std::vector<PackedPosition> random_samples(int count) {
   std::vector<PackedPosition> samples;
   Prng rng(11);
@@ -127,13 +127,13 @@ TEST(objetivo_mezcla_evaluacion_y_resultado) {
   CHECK(std::abs(training_target(win, 0.5f) - 0.75f) < 1e-6f);
 }
 
-// Comprobacion clasica: el gradiente analitico debe coincidir con el numerico.
 TEST(la_escala_cambia_cuanto_pesa_la_evaluacion) {
   const PackedPosition sample = sample_position(kKiwipete, 200, GameResult::Draw);
   CHECK(training_target(sample, 0.0f, 100) > training_target(sample, 0.0f, 400));
   CHECK(std::abs(training_target(sample, 0.0f, 200) - sigmoid(1.0f)) < 1e-6f);
 }
 
+// Standard check: the analytic gradient must match the numeric one.
 TEST(gradiente_coincide_con_diferencias_finitas) {
   auto network = std::make_unique<FloatNetwork>();
   network->randomize(3);
@@ -180,8 +180,8 @@ TEST(gradiente_coincide_con_diferencias_finitas) {
   }
 }
 
-// Con pesos situados exactamente en la rejilla de cuantizacion no hay error de
-// redondeo: si la formula de la red cuantizada es correcta, ambas redes coinciden.
+// With weights placed exactly on the quantization grid there is no rounding error: if the formula
+// of the quantized network is correct, both networks match.
 TEST(cuantizar_conserva_la_evaluacion) {
   auto network = std::make_unique<FloatNetwork>();
   network->randomize(5);
@@ -227,7 +227,7 @@ TEST(configuracion_de_entrenamiento_se_valida) {
   CHECK(is_rejected([](TrainConfig& c) { c.batch_size = 0; }));
 }
 
-// Sin esto se perderia todo el entrenamiento y el proceso diria que ha ido bien.
+// Without this, the whole training would be lost and the process would say that it went well.
 TEST(entrenar_falla_si_no_puede_guardar_la_red) {
   std::vector<PackedPosition> samples = random_samples(512);
   auto network = std::make_unique<FloatNetwork>();
@@ -241,7 +241,7 @@ TEST(entrenar_falla_si_no_puede_guardar_la_red) {
   CHECK(!error.empty());
 }
 
-// Lo que se aparta para validar puede dejar menos posiciones que un lote.
+// What is set aside for validation may leave fewer positions than a batch.
 TEST(entrenar_falla_si_no_queda_un_lote_completo) {
   std::vector<PackedPosition> samples = random_samples(300);
   auto network = std::make_unique<FloatNetwork>();
@@ -254,7 +254,7 @@ TEST(entrenar_falla_si_no_queda_un_lote_completo) {
   CHECK(!error.empty());
 }
 
-// Una red con NaN se guardaria como un archivo valido que evalua basura.
+// A network with NaN would be saved as a valid file whose evaluations are garbage.
 TEST(entrenar_falla_si_la_perdida_no_es_finita) {
   std::vector<PackedPosition> samples = random_samples(512);
   auto network = std::make_unique<FloatNetwork>();
@@ -270,7 +270,7 @@ TEST(entrenar_falla_si_la_perdida_no_es_finita) {
 }
 
 TEST(entrenar_reduce_la_perdida) {
-  // Un conjunto minimo: la red debe aprender que tener una dama de mas es bueno.
+  // A minimal set: the network must learn that being a queen up is good.
   std::vector<PackedPosition> samples = random_samples(4096);
 
   auto network = std::make_unique<FloatNetwork>();

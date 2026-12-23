@@ -8,8 +8,8 @@
 #include <immintrin.h>
 #endif
 
-// La cabeza profunda debe dar el mismo numero con y sin AVX2: nada de fundir multiplicacion y
-// suma en FMA. GCC y Clang lo evitan con -ffp-contract=off (CMakeLists.txt y Makefile).
+// The deep head must give the same number with and without AVX2: multiplication and addition must
+// not be fused into FMA. GCC and Clang avoid it with -ffp-contract=off (CMakeLists.txt, Makefile).
 #if defined(_MSC_VER) && !defined(__clang__)
 #pragma fp_contract(off)
 #endif
@@ -23,7 +23,7 @@ struct PieceChange {
   Square square;
 };
 
-// Una jugada anade como mucho dos piezas y quita como mucho dos.
+// A move adds at most two pieces and removes at most two.
 struct Delta {
   std::array<PieceChange, 2> added;
   std::array<PieceChange, 2> removed;
@@ -92,8 +92,8 @@ inline __m256i load_lanes(const std::int16_t* values) {
   return _mm256_load_si256(reinterpret_cast<const __m256i*>(values));
 }
 
-// El numero de filas va en la plantilla para que el bucle interno no tenga saltos: esta
-// funcion recorre toda la capa oculta en cada nodo evaluado.
+// The number of rows is a template parameter so that the inner loop has no branches: this function
+// goes through the whole hidden layer for every evaluated node.
 template <int AddCount, int SubCount>
 void apply_fixed_rows(const std::int16_t* from, std::int16_t* to,
                       const std::array<const std::int16_t*, 2>& adds,
@@ -124,8 +124,8 @@ void apply_rows(const std::int16_t* from, std::int16_t* to,
   }
 }
 
-// Suma de clamp(x)^2 * w. El truco: (x * w) cabe en 16 bits porque x <= 255 y
-// |w| <= 128, asi que madd puede multiplicar otra vez por x sin desbordar.
+// Sum of clamp(x)^2 * w. The trick: (x * w) fits in 16 bits because x <= 255 and |w| <= 128, so
+// madd can multiply by x again without overflowing.
 std::int64_t screlu_dot(const std::int16_t* values, const std::int16_t* weights) {
   const __m256i zero = _mm256_setzero_si256();
   const __m256i limit = _mm256_set1_epi16(kQuantActivation);
@@ -136,7 +136,7 @@ std::int64_t screlu_dot(const std::int16_t* values, const std::int16_t* weights)
     x = _mm256_min_epi16(_mm256_max_epi16(x, zero), limit);
     sum = _mm256_add_epi32(sum, _mm256_madd_epi16(_mm256_mullo_epi16(x, w), x));
   }
-  // Cada carril cabe en 32 bits, pero la suma de los ocho puede no caber.
+  // Each lane fits in 32 bits, but the sum of the eight may not.
   const __m256i wide = _mm256_add_epi64(_mm256_cvtepi32_epi64(_mm256_castsi256_si128(sum)),
                                         _mm256_cvtepi32_epi64(_mm256_extracti128_si256(sum, 1)));
   const __m128i half = _mm_add_epi64(_mm256_castsi256_si128(wide),
@@ -144,8 +144,8 @@ std::int64_t screlu_dot(const std::int16_t* values, const std::int16_t* weights)
   return _mm_cvtsi128_si64(_mm_add_epi64(half, _mm_unpackhi_epi64(half, half)));
 }
 
-// Parejas de una perspectiva en [0, kPairMax]. (a * b) >> 9 es mulhi(a << 7, b) sin perder
-// nada, porque a << 7 <= 32640 cabe en 16 bits sin signo.
+// Pairs of one perspective in [0, kPairMax]. (a * b) >> 9 is mulhi(a << 7, b) without losing
+// anything, because a << 7 <= 32640 fits in 16 unsigned bits.
 void pairwise(const std::int16_t* values, std::uint8_t* out) {
   const __m256i zero = _mm256_setzero_si256();
   const __m256i limit = _mm256_set1_epi16(kQuantActivation);
@@ -158,17 +158,17 @@ void pairwise(const std::int16_t* values, std::uint8_t* out) {
     const __m256i high =
         _mm256_mulhi_epu16(_mm256_slli_epi16(clipped(values + i + kLanes), 16 - kPairShift),
                            clipped(values + kPairs + i + kLanes));
-    // packus intercala las mitades de 128 bits; el permute las devuelve a su orden.
+    // packus interleaves the 128-bit halves; the permute puts them back in order.
     const __m256i packed = _mm256_permute4x64_epi64(_mm256_packus_epi16(low, high), 0b11011000);
     _mm256_storeu_si256(reinterpret_cast<__m256i*>(out + i), packed);
   }
 }
 
-// Primera capa de la cabeza. Tras el producto por parejas muchas entradas valen cero, asi que
-// solo se recorren los grupos de 4 entradas con alguna distinta de cero. Cada grupo se repite
-// en todo el registro y maddubs lo multiplica por sus pesos de las 16 neuronas: dos productos
-// u8 x i8 en 16 bits, que no saturan porque las entradas no pasan de 127, y madd los lleva a
-// 32 bits. Las sumas enteras no dependen del orden: el resultado es el de la version escalar.
+// First layer of the head. After the pairwise product many inputs are zero, so only the groups of 4
+// inputs with at least one nonzero are processed. Each group is repeated across the whole register
+// and maddubs multiplies it by its weights for the 16 neurons: two u8 x i8 products in 16 bits,
+// which do not saturate because the inputs never exceed 127, and madd takes them to 32 bits.
+// Integer sums do not depend on the order: the result is that of the scalar version.
 void deep_first_layer(const std::uint8_t* inputs, const std::int8_t* weights,
                       std::array<std::int32_t, kDeepL1>& sums) {
   static_assert(kDeepL1 == 16, "dos registros de 8 neuronas");
@@ -177,7 +177,7 @@ void deep_first_layer(const std::uint8_t* inputs, const std::int8_t* weights,
   int count = 0;
   const __m256i zero = _mm256_setzero_si256();
   for (int i = 0; i < kDeepInputs; i += 32) {
-    // Con bytes de 0 a 127, un grupo de 4 leido como int32 es positivo si no es todo cero.
+    // With bytes from 0 to 127, a group of 4 read as int32 is positive unless it is all zeros.
     const __m256i x = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(inputs + i));
     unsigned mask = unsigned(_mm256_movemask_ps(_mm256_castsi256_ps(_mm256_cmpgt_epi32(x, zero))));
     while (mask) {
@@ -204,14 +204,14 @@ void deep_first_layer(const std::uint8_t* inputs, const std::int8_t* weights,
   _mm256_storeu_si256(reinterpret_cast<__m256i*>(sums.data() + 8), high);
 }
 
-// SCReLU en coma flotante, como en el entrenador: recorta a [0, 1] y eleva al cuadrado.
+// Floating-point SCReLU, as in the trainer: it clips to [0, 1] and squares.
 inline __m256 screlu_ps(__m256 x) {
   const __m256 clipped = _mm256_min_ps(_mm256_max_ps(x, _mm256_setzero_ps()), _mm256_set1_ps(1.0f));
   return _mm256_mul_ps(clipped, clipped);
 }
 
-// Capas en coma flotante de la cabeza, con el orden de sumas descrito en la version escalar.
-// Multiplicar y sumar van por separado, como alli: sin FMA el resultado es identico.
+// Floating-point layers of the head, with the order of additions described in the scalar version.
+// Multiplication and addition are separate steps, as there: without FMA the result is identical.
 float deep_float_layers(const Network& network, std::size_t bucket,
                         const std::array<std::int32_t, kDeepL1>& sums) {
   const __m256 scale = _mm256_set1_ps(float(kPairMax * kDeepWeightScale));
@@ -226,9 +226,9 @@ float deep_float_layers(const Network& network, std::size_t bucket,
 
   const float* l2_bias = network.l2_bias.data() + bucket * kDeepL2;
   const float* l2 = network.l2_weights.data() + bucket * kDeepL1 * kDeepL2;
-  // Como argumento de plantilla, GCC descarta los atributos de __m256 y avisa
-  // (-Wignored-attributes). Aqui no importa: el arreglo solo guarda registros y se usa como tal.
-  // Envolver __m256 en un struct evita el aviso, pero MSVC lo compila un 2 % mas lento.
+  // As a template argument, GCC discards the attributes of __m256 and warns (-Wignored-attributes).
+  // It does not matter here: the array only holds registers and is used as such. Wrapping __m256 in
+  // a struct avoids the warning, but the code MSVC compiles from it is 2% slower.
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wignored-attributes"
@@ -297,12 +297,12 @@ void deep_first_layer(const std::uint8_t* inputs, const std::int8_t* weights,
   }
 }
 
-// Capas en coma flotante de la cabeza, en un orden de sumas fijo que la version AVX2 repite:
-// asi todas las compilaciones dan el mismo numero y la firma de bench no depende de la CPU.
-// - Primera: suma entera a coma flotante, sesgo y SCReLU (recorte a [0, 1] y cuadrado).
-// - Segunda: cada neurona parte de su sesgo y suma sus 16 entradas en orden.
-// - Tercera: ocho sumas parciales, la j con las entradas j, j + 8, j + 16 y j + 24 en ese orden;
-//   luego la j con la j + 4, esas cuatro de dos en dos, y al final el sesgo.
+// Floating-point layers of the head, in a fixed order of additions that the AVX2 version repeats:
+// that way all the builds give the same number and the bench signature does not depend on the CPU.
+// - First: integer sum to floating point, bias and SCReLU (clip to [0, 1] and square).
+// - Second: each neuron starts from its bias and adds its 16 inputs in order.
+// - Third: eight partial sums, sum j with inputs j, j + 8, j + 16 and j + 24 in that order;
+//   then sum j with sum j + 4, those four in pairs, and the bias at the end.
 float deep_float_layers(const Network& network, std::size_t bucket,
                         const std::array<std::int32_t, kDeepL1>& sums) {
   const auto screlu = [](float x) {
@@ -344,13 +344,13 @@ Value deep_output(const Network& network, const Accumulator& accumulator, const 
   std::array<std::int32_t, kDeepL1> sums;
   deep_first_layer(inputs.data(), network.l1_weights.data() + bucket * kDeepL1 * kDeepInputs, sums);
   const float output = deep_float_layers(network, bucket, sums);
-  // Una red valida no se acerca a este limite; uno manipulado desbordaria despues el entero
-  // de la evaluacion al aplicar la regla de las 50 jugadas.
+  // A valid network does not get near this limit; a tampered one would later overflow the integer
+  // of the evaluation when the 50-move rule is applied.
   constexpr float kLimit = 30000.0f;
   return Value(static_cast<int>(std::clamp(output * float(network.eval_scale), -kLimit, kLimit)));
 }
 
-// Lleva un acumulador de un conjunto de piezas a otro, de cuatro filas en cuatro.
+// Takes an accumulator from one set of pieces to another, four rows at a time.
 class RowBatch {
  public:
   RowBatch(const Network& network, std::int16_t* values) : network_(network), values_(values) {}

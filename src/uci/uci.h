@@ -1,4 +1,4 @@
-// Protocolo UCI: el idioma comun entre motores e interfaces como Arena o CuteChess.
+// UCI protocol: the common language between engines and GUIs such as Arena or Cute Chess.
 #pragma once
 
 #include <iosfwd>
@@ -16,9 +16,9 @@ class Uci : public SearchListener {
  public:
   Uci();
 
-  // Lee comandos de la entrada estandar hasta recibir `quit`.
+  // Reads commands from the standard input until it receives `quit`.
   void loop();
-  // Ejecuta un comando; devuelve false si es `quit`.
+  // Runs a command; returns false if it is `quit`.
   bool execute(const std::string& line);
 
   void on_info(const SearchInfo& info) override;
@@ -45,7 +45,7 @@ class Uci : public SearchListener {
   std::vector<Key> game_keys_;
   std::mutex output_mutex_;
   bool in_bench_ = false;
-  // El ultimo: su destructor espera a la busqueda, que usa todo lo anterior.
+  // Declared last: its destructor waits for the search, which uses all the members above.
   Engine engine_;
 };
 
