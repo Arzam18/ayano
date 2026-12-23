@@ -13,7 +13,7 @@ The techniques are publicly described, especially on the
 | `src/core` | Types, bitboards, attack tables (PEXT or magics), Zobrist keys |
 | `src/board` | Immutable position, FEN, move generation, SEE, perft |
 | `src/eval` | Classical evaluation, used as a fallback and to bootstrap training |
-| `src/nnue` | Neural network: AVX2 inference, accumulators, data format |
+| `src/nnue` | Neural network: AVX2 and NEON inference, accumulators, data format |
 | `src/train` | CPU network trainer, used up to gen4 |
 | `src/search` | Search, threads, transposition table, histories, time |
 | `src/uci` | UCI protocol and benchmark |
@@ -227,8 +227,10 @@ because the pruning margins were tuned with those: see [NNUE network](#nnue-netw
   Each thread keeps the last sum seen for each perspective, bucket and flank, with its pieces, and
   only corrects the ones that differ.
 * **Quantization:** 16-bit integers with scales 255 and 64. The product `x * w` fits in 16 bits,
-  which allows computing `x² * w` with `_mm256_madd_epi16`. The final sum is done in 64 bits,
-  because with extreme weights, which the format allows, it does not fit in 32.
+  which allows computing `x² * w` with `_mm256_madd_epi16`. On ARM64, NEON squares `x` first:
+  `x² - 2^15` fits in a signed 16-bit integer, and the missing part, 2^15 times the sum of the
+  weights, is added at the end. The final sum is done in 64 bits, because with extreme weights,
+  which the format allows, it does not fit in 32.
 * **Per-network scale:** each network file stores the centipawns per output unit. The search's
   pruning margins were tuned with gen3, so each new network is calibrated so that its evaluations
   measure similarly. The current one, c1, uses 144: against b1, on 702 positions, the slope gives
@@ -288,8 +290,9 @@ The engine also reads networks with a deeper head, in the ENQ3 format. The hidde
 multiplied in pairs, neuron i by neuron i + 512, both clipped, and in each output bucket layers of
 16, 32 and 1 neurons follow. The first uses 8-bit weights and only goes through the groups of 4
 inputs that have some nonzero value; the other two are in floating point, without implicit FMA, so
-that they give the same result on every CPU. It follows the idea of bullet's `4_multi_layer`
-example. In Tcheran, a head like this gained about 16 Elo (`NET.md`).
+that they give the same result on every CPU. On ARM64 this head runs on the portable code: only the
+linear head, which the embedded network uses, has a NEON version. It follows the idea of bullet's
+`4_multi_layer` example. In Tcheran, a head like this gained about 16 Elo (`NET.md`).
 
 The first one, d1, was trained on T80 from January and February 2024: 320 superbatches in
 7 h 47 min. Against c1, its scale comes out at 135 by slope and 152 by deviation, with a
@@ -399,6 +402,7 @@ search uses the network.
 | Incremental hash against hash from scratch | Keys do not drift out of sync |
 | `gives_check` against the resulting position | Check detection is exact |
 | Incremental accumulator against recomputation | The network evaluates the same by any path |
+| Linear head against a direct computation | The AVX2, NEON and portable code give the exact result |
 | Gradient against finite differences | Backpropagation is correct |
 | Quantized network against floating-point network | Quantization does not alter the formula |
 | `training/convert_net.py` and `convert_deep_net.py` against the engine | A separate evaluation, following the trainer's rules, gives the same as the engine |

@@ -72,13 +72,16 @@ class AccumulatorStack {
   void refresh(const Network& network, const Position& pos, int ply);
   void update(const Network& network, const Position& parent, Move m, const Position& child,
               int ply);
-  static Value output(const Network& network, const Accumulator& accumulator, const Position& pos);
+  Value output(const Network& network, const Accumulator& accumulator, const Position& pos) const;
 
   using RefreshCache =
       std::array<std::array<std::array<RefreshEntry, 2>, kKingBuckets>, COLOR_NB>;
 
   std::vector<Accumulator> stack_;
   RefreshCache cache_;
+  // Sum of the output weights of each bucket, which the NEON version of the output needs. It
+  // depends only on the network, so it goes with the cache.
+  std::array<std::int64_t, kOutputBuckets> output_weight_sums_{};
   bool cache_ready_ = false;
   std::array<bool, MAX_PLY + 2> computed_{};
   std::array<bool, MAX_PLY + 2> null_move_{};

@@ -51,9 +51,11 @@ std::unique_ptr<Network> random_deep_network(std::uint64_t seed) {
   return network;
 }
 
-// The deep head computed in the most direct way, without accumulators or SIMD.
-Value reference_deep_eval(const Network& network, const Position& pos) {
-  std::array<std::array<std::int32_t, kHidden>, COLOR_NB> hidden{};
+using HiddenLayer = std::array<std::array<std::int32_t, kHidden>, COLOR_NB>;
+
+// The hidden layer of both perspectives, adding the row of each piece one value at a time.
+HiddenLayer reference_hidden_layer(const Network& network, const Position& pos) {
+  HiddenLayer hidden{};
   for (const Color perspective : {WHITE, BLACK}) {
     auto& values = hidden[std::size_t(perspective)];
     for (int i = 0; i < kHidden; ++i) values[std::size_t(i)] = network.feature_bias[std::size_t(i)];
@@ -66,6 +68,30 @@ Value reference_deep_eval(const Network& network, const Position& pos) {
       }
     }
   }
+  return hidden;
+}
+
+// The linear head computed in the most direct way, without accumulators or SIMD.
+Value reference_linear_eval(const Network& network, const Position& pos) {
+  const HiddenLayer hidden = reference_hidden_layer(network, pos);
+  const std::size_t bucket = std::size_t(output_bucket(popcount(pos.pieces())));
+  const Color order[2] = {pos.side_to_move(), ~pos.side_to_move()};
+  std::int64_t sum = 0;
+  for (std::size_t side = 0; side < 2; ++side) {
+    const auto& values = hidden[std::size_t(order[side])];
+    const std::int16_t* weights = network.output_weights.data() + (bucket * 2 + side) * kHidden;
+    for (int i = 0; i < kHidden; ++i) {
+      const std::int64_t x = std::clamp(values[std::size_t(i)], 0, kQuantActivation);
+      sum += x * x * weights[i];
+    }
+  }
+  const std::int64_t scaled = sum / kQuantActivation + network.output_bias[bucket];
+  return Value(scaled * network.eval_scale / (kQuantActivation * kQuantWeight));
+}
+
+// The deep head computed in the most direct way, without accumulators or SIMD.
+Value reference_deep_eval(const Network& network, const Position& pos) {
+  const HiddenLayer hidden = reference_hidden_layer(network, pos);
   std::array<int, kDeepInputs> inputs{};
   const Color order[2] = {pos.side_to_move(), ~pos.side_to_move()};
   for (int side = 0; side < 2; ++side) {
@@ -113,19 +139,38 @@ struct Frame {
   Move move;
 };
 
+const std::vector<std::string> kHeadTestFens = {
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1",
+    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+    "8/8/4k3/8/8/3K4/4P3/8 b - - 0 1",
+};
+
 }  // namespace
+
+// The SIMD path of the linear head must give exactly the same as the direct computation.
+TEST(linear_head_matches_the_direct_computation) {
+  for (const std::uint64_t seed : {3u, 4u, 5u}) {
+    const auto network = random_network(seed);
+    // The output weights cover the whole valid range, and with this scale the last division does
+    // not hide small differences.
+    Prng rng(seed + 100);
+    for (auto& w : network->output_weights) w = std::int16_t(int(rng.below(257)) - 128);
+    network->eval_scale = kQuantActivation * kQuantWeight;
+    for (const std::string& fen : kHeadTestFens) {
+      const auto pos = Position::from_fen(fen);
+      CHECK(pos.has_value());
+      if (!pos) continue;
+      CHECK_EQ(evaluate_from_scratch(*network, *pos), reference_linear_eval(*network, *pos));
+    }
+  }
+}
 
 // The SIMD path of the deep head must give exactly the same as the direct computation.
 TEST(deep_head_matches_the_direct_computation) {
-  const std::vector<std::string> fens = {
-      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-      "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1",
-      "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
-      "8/8/4k3/8/8/3K4/4P3/8 b - - 0 1",
-  };
   for (const std::uint64_t seed : {3u, 4u, 5u}) {
     const auto network = random_deep_network(seed);
-    for (const std::string& fen : fens) {
+    for (const std::string& fen : kHeadTestFens) {
       const auto pos = Position::from_fen(fen);
       CHECK(pos.has_value());
       if (!pos) continue;
@@ -296,10 +341,13 @@ TEST(network_is_symmetric_when_colors_are_swapped) {
 TEST(network_output_does_not_overflow_with_extreme_weights) {
   auto network = std::make_unique<Network>();
   network->eval_scale = 1;
-  network->feature_bias.fill(std::int16_t(kQuantActivation));
   for (const std::int16_t weight : {std::int16_t(128), std::int16_t(-128)}) {
     network->output_weights.fill(weight);
+    network->feature_bias.fill(std::int16_t(kQuantActivation));
     CHECK_EQ(evaluate_from_scratch(*network, Position::startpos()), Value(kHidden * weight / 32));
+    // With the whole layer switched off the weights do not count, but the NEON path adds them up.
+    network->feature_bias.fill(0);
+    CHECK_EQ(evaluate_from_scratch(*network, Position::startpos()), Value(0));
   }
 }
 

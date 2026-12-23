@@ -20,8 +20,8 @@ first published as 1.0, and its files keep that name.
   mirrored so that the king always stands on the queen side, in 8 king buckets; a 1024-neuron SCReLU
   hidden layer per perspective; and one output, chosen from 8 buckets by the pieces left on the
   board. Updates are incremental and lazy, with a per-thread refresh cache for when the king changes
-  bucket or side, in 16-bit integers with AVX2 or a portable fallback. The network is embedded in
-  the executable.
+  bucket or side, in 16-bit integers with AVX2, NEON or a portable fallback. The network is embedded
+  in the executable.
 - **Search** — principal variation search with iterative deepening, aspiration windows and
   quiescence search. Razoring, reverse futility pruning, null-move pruning with verification,
   internal iterative reductions and ProbCut; in the move loop, late-move pruning, futility, SEE and

@@ -3,9 +3,14 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
+#include <numeric>
 
 #if defined(__AVX2__)
 #include <immintrin.h>
+#elif defined(__aarch64__) && defined(__ARM_NEON)
+// All 64-bit ARM processors have NEON, so it needs neither compiler options nor checks at startup.
+#define AYANO_NEON
+#include <arm_neon.h>
 #endif
 
 // The deep head must give the same number with and without AVX2: multiplication and addition must
@@ -92,12 +97,10 @@ inline __m256i load_lanes(const std::int16_t* values) {
   return _mm256_load_si256(reinterpret_cast<const __m256i*>(values));
 }
 
-// The number of rows is a template parameter so that the inner loop has no branches: this function
-// goes through the whole hidden layer for every evaluated node.
 template <int AddCount, int SubCount>
 void apply_fixed_rows(const std::int16_t* from, std::int16_t* to,
-                      const std::array<const std::int16_t*, 2>& adds,
-                      const std::array<const std::int16_t*, 2>& subs) {
+                      const std::array<const std::int16_t*, 2> adds,
+                      const std::array<const std::int16_t*, 2> subs) {
   for (int i = 0; i < kHidden; i += kLanes) {
     __m256i value = load_lanes(from + i);
     if constexpr (AddCount >= 1) value = _mm256_add_epi16(value, load_lanes(adds[0] + i));
@@ -108,21 +111,7 @@ void apply_fixed_rows(const std::int16_t* from, std::int16_t* to,
   }
 }
 
-void apply_rows(const std::int16_t* from, std::int16_t* to,
-                const std::array<const std::int16_t*, 2>& adds, int add_count,
-                const std::array<const std::int16_t*, 2>& subs, int sub_count) {
-  switch (add_count * 3 + sub_count) {
-    case 1: apply_fixed_rows<0, 1>(from, to, adds, subs); break;
-    case 2: apply_fixed_rows<0, 2>(from, to, adds, subs); break;
-    case 3: apply_fixed_rows<1, 0>(from, to, adds, subs); break;
-    case 4: apply_fixed_rows<1, 1>(from, to, adds, subs); break;
-    case 5: apply_fixed_rows<1, 2>(from, to, adds, subs); break;
-    case 6: apply_fixed_rows<2, 0>(from, to, adds, subs); break;
-    case 7: apply_fixed_rows<2, 1>(from, to, adds, subs); break;
-    case 8: apply_fixed_rows<2, 2>(from, to, adds, subs); break;
-    default: apply_fixed_rows<0, 0>(from, to, adds, subs); break;
-  }
-}
+constexpr std::int64_t kSquareOffset = 0;  // only the NEON version leaves out part of the sum
 
 // Sum of clamp(x)^2 * w. The trick: (x * w) fits in 16 bits because x <= 255 and |w| <= 128, so
 // madd can multiply by x again without overflowing.
@@ -258,16 +247,92 @@ float deep_float_layers(const Network& network, std::size_t bucket,
 
 #else
 
-void apply_rows(const std::int16_t* from, std::int16_t* to,
-                const std::array<const std::int16_t*, 2>& adds, int add_count,
-                const std::array<const std::int16_t*, 2>& subs, int sub_count) {
+#if defined(AYANO_NEON)
+
+constexpr int kLanes = 8;
+constexpr int kBlock = 4;  // registers per iteration
+static_assert(kHidden % (kBlock * kLanes) == 0, "NEON processes the neurons 32 at a time");
+
+// Each iteration loads everything before storing anything: the compiler cannot tell that the rows
+// do not overlap, so with one register at a time it could not join the loads and stores in pairs.
+template <int AddCount, int SubCount>
+void apply_fixed_rows(const std::int16_t* from, std::int16_t* to,
+                      const std::array<const std::int16_t*, 2> adds,
+                      const std::array<const std::int16_t*, 2> subs) {
+  for (int i = 0; i < kHidden; i += kBlock * kLanes) {
+    int16x8_t block[kBlock];
+    for (int r = 0; r < kBlock; ++r) block[r] = vld1q_s16(from + i + r * kLanes);
+    const auto add = [&block, i](const std::int16_t* row) {
+      for (int r = 0; r < kBlock; ++r) {
+        block[r] = vaddq_s16(block[r], vld1q_s16(row + i + r * kLanes));
+      }
+    };
+    const auto subtract = [&block, i](const std::int16_t* row) {
+      for (int r = 0; r < kBlock; ++r) {
+        block[r] = vsubq_s16(block[r], vld1q_s16(row + i + r * kLanes));
+      }
+    };
+    if constexpr (AddCount >= 1) add(adds[0]);
+    if constexpr (AddCount >= 2) add(adds[1]);
+    if constexpr (SubCount >= 1) subtract(subs[0]);
+    if constexpr (SubCount >= 2) subtract(subs[1]);
+    for (int r = 0; r < kBlock; ++r) vst1q_s16(to + i + r * kLanes, block[r]);
+  }
+}
+
+// This screlu_dot leaves out part of the sum, and network_output adds it back. The square of x
+// needs 16 unsigned bits and the weights are signed, but NEON cannot multiply an unsigned 16-bit
+// number by a signed one. Subtracting 2^15 makes the square signed, just by flipping its top bit.
+constexpr std::int64_t kSquareOffset = 1 << 15;
+
+// Sum of (clamp(x)^2 - kSquareOffset) * w. Multiplying x * w first, as AVX2 does, needs as many
+// products, but eight of 16 bits keep the multiplier of a Cortex-A76 busy for two cycles, and eight
+// 8-bit squares only for one.
+std::int64_t screlu_dot(const std::int16_t* values, const std::int16_t* weights) {
+  static_assert(kQuantActivation == 255, "vqmovun clamps to [0, 255]");
+  static_assert(kHidden / 16 * kSquareOffset * 128 < (std::int64_t(1) << 31),
+                "each lane adds kHidden / 16 products, with weights of up to 128");
+  const uint16x8_t top_bit = vdupq_n_u16(std::uint16_t(kSquareOffset));
+  int32x4_t low0 = vdupq_n_s32(0);
+  int32x4_t high0 = low0;
+  int32x4_t low1 = low0;
+  int32x4_t high1 = low0;
+  const auto add_products = [=](int i, int32x4_t& low, int32x4_t& high) {
+    const uint8x8_t x = vqmovun_s16(vld1q_s16(values + i));
+    const int16x8_t square = vreinterpretq_s16_u16(veorq_u16(vmull_u8(x, x), top_bit));
+    const int16x8_t w = vld1q_s16(weights + i);
+    low = vmlal_s16(low, vget_low_s16(square), vget_low_s16(w));
+    high = vmlal_high_s16(high, square, w);
+  };
+  for (int i = 0; i < kHidden; i += 2 * kLanes) {
+    add_products(i, low0, high0);
+    add_products(i + kLanes, low1, high1);
+  }
+  // Each lane fits in 32 bits, but the sum of all of them may not.
+  int64x2_t sum = vpaddlq_s32(low0);
+  sum = vpadalq_s32(sum, high0);
+  sum = vpadalq_s32(sum, low1);
+  sum = vpadalq_s32(sum, high1);
+  return vaddvq_s64(sum);
+}
+
+#else
+
+template <int AddCount, int SubCount>
+void apply_fixed_rows(const std::int16_t* from, std::int16_t* to,
+                      const std::array<const std::int16_t*, 2> adds,
+                      const std::array<const std::int16_t*, 2> subs) {
   for (int i = 0; i < kHidden; ++i) {
     int value = from[i];
-    for (int a = 0; a < add_count; ++a) value += adds[std::size_t(a)][i];
-    for (int s = 0; s < sub_count; ++s) value -= subs[std::size_t(s)][i];
+    if constexpr (AddCount >= 1) value += adds[0][i];
+    if constexpr (AddCount >= 2) value += adds[1][i];
+    if constexpr (SubCount >= 1) value -= subs[0][i];
+    if constexpr (SubCount >= 2) value -= subs[1][i];
     to[i] = std::int16_t(value);
   }
 }
+
+constexpr std::int64_t kSquareOffset = 0;  // only the NEON version leaves out part of the sum
 
 std::int64_t screlu_dot(const std::int16_t* values, const std::int16_t* weights) {
   std::int64_t sum = 0;
@@ -277,6 +342,8 @@ std::int64_t screlu_dot(const std::int16_t* values, const std::int16_t* weights)
   }
   return sum;
 }
+
+#endif
 
 void pairwise(const std::int16_t* values, std::uint8_t* out) {
   for (int i = 0; i < kPairs; ++i) {
@@ -334,9 +401,33 @@ float deep_float_layers(const Network& network, std::size_t bucket,
 
 #endif
 
+// The number of rows is a template parameter of apply_fixed_rows so that its loop has no branches:
+// it goes through the whole hidden layer for every evaluated node. It takes the pointers by value
+// because with references the compiler reads them again in every iteration, in case writing the
+// result has changed them.
+void apply_rows(const std::int16_t* from, std::int16_t* to,
+                const std::array<const std::int16_t*, 2>& adds, int add_count,
+                const std::array<const std::int16_t*, 2>& subs, int sub_count) {
+  switch (add_count * 3 + sub_count) {
+    case 1: apply_fixed_rows<0, 1>(from, to, adds, subs); break;
+    case 2: apply_fixed_rows<0, 2>(from, to, adds, subs); break;
+    case 3: apply_fixed_rows<1, 0>(from, to, adds, subs); break;
+    case 4: apply_fixed_rows<1, 1>(from, to, adds, subs); break;
+    case 5: apply_fixed_rows<1, 2>(from, to, adds, subs); break;
+    case 6: apply_fixed_rows<2, 0>(from, to, adds, subs); break;
+    case 7: apply_fixed_rows<2, 1>(from, to, adds, subs); break;
+    case 8: apply_fixed_rows<2, 2>(from, to, adds, subs); break;
+    default: apply_fixed_rows<0, 0>(from, to, adds, subs); break;
+  }
+}
+
+std::size_t position_bucket(const Position& pos) {
+  return std::size_t(output_bucket(popcount(pos.pieces())));
+}
+
 Value deep_output(const Network& network, const Accumulator& accumulator, const Position& pos) {
   const Color us = pos.side_to_move();
-  const std::size_t bucket = std::size_t(output_bucket(popcount(pos.pieces())));
+  const std::size_t bucket = position_bucket(pos);
   alignas(64) std::array<std::uint8_t, kDeepInputs> inputs;
   pairwise(accumulator.values[us].data(), inputs.data());
   pairwise(accumulator.values[~us].data(), inputs.data() + kPairs);
@@ -381,14 +472,27 @@ class RowBatch {
   int sub_count_ = 0;
 };
 
-Value network_output(const Network& network, const Accumulator& accumulator, const Position& pos) {
+// Output weights of a bucket for both perspectives, first that of the side to move.
+const std::int16_t* output_row(const Network& network, std::size_t bucket) {
+  return network.output_weights.data() + bucket * 2 * kHidden;
+}
+
+std::int64_t sum_output_weights(const Network& network, std::size_t bucket) {
+  const std::int16_t* row = output_row(network, bucket);
+  return std::accumulate(row, row + 2 * kHidden, std::int64_t(0));
+}
+
+// `weight_sum` is the sum of the output weights of the position's bucket.
+Value network_output(const Network& network, const Accumulator& accumulator, const Position& pos,
+                     std::int64_t weight_sum) {
   if (network.head == Head::Deep) return deep_output(network, accumulator, pos);
   const Color us = pos.side_to_move();
-  const int bucket = output_bucket(popcount(pos.pieces()));
-  const std::int16_t* weights = network.output_weights.data() + std::size_t(bucket) * 2 * kHidden;
+  const std::size_t bucket = position_bucket(pos);
+  const std::int16_t* weights = output_row(network, bucket);
   const std::int64_t sum = screlu_dot(accumulator.values[us].data(), weights) +
-                           screlu_dot(accumulator.values[~us].data(), weights + kHidden);
-  const std::int64_t scaled = sum / kQuantActivation + network.output_bias[std::size_t(bucket)];
+                           screlu_dot(accumulator.values[~us].data(), weights + kHidden) +
+                           kSquareOffset * weight_sum;
+  const std::int64_t scaled = sum / kQuantActivation + network.output_bias[bucket];
   return Value(scaled * network.eval_scale / (kQuantActivation * kQuantWeight));
 }
 
@@ -402,6 +506,9 @@ void AccumulatorStack::prepare_cache(const Network& network) {
         entry.pieces.fill(0);
       }
     }
+  }
+  for (std::size_t bucket = 0; bucket < output_weight_sums_.size(); ++bucket) {
+    output_weight_sums_[bucket] = sum_output_weights(network, bucket);
   }
   cache_ready_ = true;
 }
@@ -464,15 +571,16 @@ void AccumulatorStack::update(const Network& network, const Position& parent, Mo
 }
 
 Value AccumulatorStack::output(const Network& network, const Accumulator& accumulator,
-                               const Position& pos) {
-  return network_output(network, accumulator, pos);
+                               const Position& pos) const {
+  return network_output(network, accumulator, pos, output_weight_sums_[position_bucket(pos)]);
 }
 
 Value evaluate_from_scratch(const Network& network, const Position& pos) {
   Accumulator accumulator;
   sum_all_pieces(network, pos, WHITE, accumulator.values[WHITE]);
   sum_all_pieces(network, pos, BLACK, accumulator.values[BLACK]);
-  return network_output(network, accumulator, pos);
+  return network_output(network, accumulator, pos,
+                        sum_output_weights(network, position_bucket(pos)));
 }
 
 }  // namespace ayano::nnue
